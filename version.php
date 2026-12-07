@@ -437,8 +437,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_aiquizmaker';
-$plugin->version   = 2026112600;
+$plugin->version   = 2026120700;
 $plugin->requires = 2022041900; // Moodle 4.0+.
-$plugin->supported  = [400, 500];  // Moodle 4.0 to 5.x
+$plugin->supported  = [400, 503]; // Moodle 4.0 to 5.3.
 $plugin->maturity = MATURITY_STABLE;
-$plugin->release   = '3.17.0'; // Bring your own AI: questions written on the site's own AI.
+$plugin->release   = '3.17.1'; // Declares Moodle 5.3 support.
