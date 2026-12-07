@@ -18,6 +18,7 @@ namespace local_aiquizmaker;
 
 use local_aiquizmaker\local\byok;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(byok::class)]
 /**
  * Tests for writing questions on the site's own AI.
  *
@@ -29,7 +30,6 @@ use local_aiquizmaker\local\byok;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_aiquizmaker\local\byok
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(byok::class)]
 final class byok_test extends \advanced_testcase {
     /** @var array Requests the mocked provider received. */
     protected $requests = [];

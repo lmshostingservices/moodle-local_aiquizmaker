@@ -24,8 +24,6 @@
 
 namespace local_aiquizmaker\hook;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Hook callbacks for local_essaymaker.
  */

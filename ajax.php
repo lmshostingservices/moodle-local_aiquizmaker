@@ -14,15 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-// CRITICAL: Define AJAX_SCRIPT before ANYTHING else - must be before config.php
-define('AJAX_SCRIPT', true);
-
-// Set JSON header immediately
-header('Content-Type: application/json; charset=utf-8');
-
-// Disable Moodle's error display - we'll handle errors ourselves
-@ini_set('display_errors', '0');
-
 /**
  * AJAX handler for AI Quiz Maker local plugin.
  *
@@ -33,14 +24,21 @@ header('Content-Type: application/json; charset=utf-8');
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-try {
-    require_once(__DIR__ . '/../../config.php');
-require_login();
-    require_once($CFG->libdir . '/filelib.php'); // Contains the curl class
-    require_once($CFG->libdir . '/questionlib.php'); // For question bank operations
-    require_once($CFG->dirroot . '/question/editlib.php'); // For question creation
+// CRITICAL: Define AJAX_SCRIPT before ANYTHING else - must be before config.php.
+define('AJAX_SCRIPT', true);
 
-    // Manual sesskey validation (doesn't redirect on failure)
+require_once(__DIR__ . '/../../config.php');
+
+try {
+    // Set JSON header and keep PHP error display out of the JSON response.
+    header('Content-Type: application/json; charset=utf-8');
+    @ini_set('display_errors', '0');
+    require_login();
+    require_once($CFG->libdir . '/filelib.php'); // Contains the curl class.
+    require_once($CFG->libdir . '/questionlib.php'); // For question bank operations.
+    require_once($CFG->dirroot . '/question/editlib.php'); // For question creation.
+
+    // Manual sesskey validation (doesn't redirect on failure).
     $sesskey = optional_param('sesskey', '', PARAM_ALPHANUMEXT);
     if (!confirm_sesskey($sesskey)) {
         echo json_encode([
@@ -50,7 +48,7 @@ require_login();
         exit;
     }
 
-    // Check user is logged in (without redirect)
+    // Check user is logged in (without redirect).
     if (!isloggedin() || isguestuser()) {
         echo json_encode([
             'success' => false,
@@ -62,7 +60,7 @@ require_login();
     // Check capability - use has_capability instead of require_capability for better error handling.
     $context = context_system::instance();
     $PAGE->set_context($context);
-    
+
     if (!has_capability('local/aiquizmaker:use', $context)) {
         echo json_encode([
             'success' => false,
@@ -81,13 +79,13 @@ require_login();
         exit;
     }
 
-    // Explicitly include aiconfig lib.php if available
+    // Explicitly include aiconfig lib.php if available.
     $aiconfiglib = $CFG->dirroot . '/local/aiconfig/lib.php';
     if (file_exists($aiconfiglib)) {
         require_once($aiconfiglib);
     }
-    
-    // Priority 1: Central Config (recommended for multi-plugin setups)
+
+    // Priority 1: Central Config (recommended for multi-plugin setups).
     $siteid = '';
     $apikey = '';
     if (function_exists('local_aiconfig_get_siteid')) {
@@ -96,8 +94,8 @@ require_login();
     if (function_exists('local_aiconfig_get_apikey')) {
         $apikey = trim(local_aiconfig_get_apikey() ?? '');
     }
-    
-    // Priority 2: Plugin settings as fallback
+
+    // Priority 2: Plugin settings as fallback.
     if (empty($siteid)) {
         $siteid = trim(get_config('local_aiquizmaker', 'siteid') ?? '');
     }
@@ -109,24 +107,28 @@ require_login();
     // are written on this site's AI and no LMS Labs credits are used.
     $byok = \local_aiquizmaker\local\byok::enabled();
 
-    /**
-     * Safe HTTP request using Moodle's curl wrapper.
-     * Uses STRING keys for options (proven to work in AI Grader).
-     *
-     * @param string $url The URL to request.
-     * @param bool $post Whether to use POST method.
-     * @param array|null $payload The payload for POST requests.
-     * @return array Response with 'success', 'body', 'error', 'httpcode'.
-     */
+    // Safe HTTP request using Moodle's curl wrapper.
+    // Uses STRING keys for options (proven to work in AI Grader).
+    // @param string $url The URL to request.
+    // @param bool $post Whether to use POST method.
+    // @param array|null $payload The payload for POST requests.
+    // @return array Response with 'success', 'body', 'error', 'httpcode'.
     // Release session lock before long-running API calls to prevent blocking other requests.
     \core\session\manager::write_close();
 
+    /**
+     * Aiquizmaker fetch.
+     *
+     * @param string $url
+     * @param bool $post
+     * @param mixed|null $payload
+     */
     function aiquizmaker_fetch($url, $post = false, $payload = null) {
         if ($post && ($local = \local_aiquizmaker\local\byok::handle($url, $payload)) !== null) {
             return $local;
         }
         $curl = new \curl();
-        // Use STRING keys (not constants) - proven to work in AI Grader
+        // Use STRING keys (not constants) - proven to work in AI Grader.
         $timeout = $post ? 120 : 30;
         $curl->setopt([
             'CURLOPT_TIMEOUT' => $timeout,
@@ -153,7 +155,7 @@ require_login();
                 'success' => false,
                 'body' => null,
                 'error' => $error ? $error : 'Connection failed',
-                'httpcode' => $httpcode
+                'httpcode' => $httpcode,
             ];
         }
 
@@ -161,7 +163,7 @@ require_login();
             'success' => true,
             'body' => $body,
             'error' => null,
-            'httpcode' => $httpcode
+            'httpcode' => $httpcode,
         ];
     }
 
@@ -182,49 +184,50 @@ require_login();
      * @return string The safely encoded text.
      */
     function aiquizmaker_safe_html($text) {
-        // First decode any existing HTML entities to avoid double-encoding
+        // First decode any existing HTML entities to avoid double-encoding.
         $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        // Then encode properly, but use ENT_SUBSTITUTE to handle invalid chars
+        // Then encode properly, but use ENT_SUBSTITUTE to handle invalid chars.
         return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
     }
 
     /**
      * Format structured sample answer into HTML.
      *
-     * @param mixed $sampleAnswer The sample answer (string or array format).
+     * @param mixed $sampleanswer The sample answer (string or array format).
      * @param array $rubric The rubric array for reference.
      * @return string Formatted HTML for the sample answer.
      */
-    function aiquizmaker_format_sample_answer($sampleAnswer, $rubric = []) {
-        // If sampleAnswer is a JSON string, decode it first
-        if (is_string($sampleAnswer) && !empty($sampleAnswer)) {
-            $trimmed = trim($sampleAnswer);
+    function aiquizmaker_format_sample_answer($sampleanswer, $rubric = []) {
+        // If sampleAnswer is a JSON string, decode it first.
+        if (is_string($sampleanswer) && !empty($sampleanswer)) {
+            $trimmed = trim($sampleanswer);
             if (strpos($trimmed, '[') === 0 || strpos($trimmed, '{') === 0) {
-                $decoded = json_decode($sampleAnswer, true);
+                $decoded = json_decode($sampleanswer, true);
                 if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                    $sampleAnswer = $decoded;
+                    $sampleanswer = $decoded;
                 }
             }
         }
-        
-        // Handle new structured format (array of criteria with responses)
-        if (is_array($sampleAnswer) && isset($sampleAnswer[0])) {
+
+        // Handle new structured format (array of criteria with responses).
+        if (is_array($sampleanswer) && isset($sampleanswer[0])) {
             $html = '<div class="aiquizmaker-sample-answer">';
-            foreach ($sampleAnswer as $index => $item) {
+            foreach ($sampleanswer as $index => $item) {
                 $marks = isset($item['marks']) ? (int)$item['marks'] : 1;
                 $response = isset($item['response']) ? $item['response'] : '';
                 $marktext = $marks === 1 ? '1 mark' : $marks . ' marks';
-                
-                // Get the matching rubric description if available
-                $rubricDesc = '';
+
+                // Get the matching rubric description if available.
+                $rubricdesc = '';
                 if (isset($rubric[$index]) && isset($rubric[$index]['description'])) {
-                    $rubricDesc = $rubric[$index]['description'];
+                    $rubricdesc = $rubric[$index]['description'];
                 }
-                
-                $html .= '<div style="margin-bottom: 12px; padding: 8px; background: #f8f9fa; border-left: 3px solid #0073aa; border-radius: 4px;">';
+
+                $html .= '<div style="margin-bottom: 12px; padding: 8px; background: #f8f9fa; border-left: 3px' .
+                    ' solid #0073aa; border-radius: 4px;">';
                 $html .= '<p style="margin: 0 0 6px 0;"><strong style="color: #0073aa;">' . $marktext . ':</strong>';
-                if ($rubricDesc) {
-                    $html .= ' <em style="color: #666;">' . aiquizmaker_safe_html($rubricDesc) . '</em>';
+                if ($rubricdesc) {
+                    $html .= ' <em style="color: #666;">' . aiquizmaker_safe_html($rubricdesc) . '</em>';
                 }
                 $html .= '</p>';
                 $html .= '<p style="margin: 0;">' . nl2br(aiquizmaker_safe_html($response)) . '</p>';
@@ -233,12 +236,12 @@ require_login();
             $html .= '</div>';
             return $html;
         }
-        
-        // Handle legacy string format
-        if (is_string($sampleAnswer) && !empty($sampleAnswer)) {
-            return '<p>' . nl2br(aiquizmaker_safe_html($sampleAnswer)) . '</p>';
+
+        // Handle legacy string format.
+        if (is_string($sampleanswer) && !empty($sampleanswer)) {
+            return '<p>' . nl2br(aiquizmaker_safe_html($sampleanswer)) . '</p>';
         }
-        
+
         return '<p><em>No sample answer provided.</em></p>';
     }
 
@@ -251,18 +254,18 @@ require_login();
      */
     function aiquizmaker_create_essay_question(array $q, int $categoryid) {
         global $DB, $USER;
-        
+
         $rawquestion = isset($q['questionText']) ? $q['questionText'] : '';
         $rawsample = isset($q['sampleAnswer']) ? $q['sampleAnswer'] : '';
         $rawcriteria = isset($q['criteriaReference']) ? $q['criteriaReference'] : '';
         $totalmarks = isset($q['totalMarks']) ? (int)$q['totalMarks'] : 3;
         $rubric = isset($q['rubric']) ? $q['rubric'] : [];
-        
-        // Build rubric text for grader info
+
+        // Build rubric text for grader info.
         $rubrichtml = '';
         if (isset($q['rubric'])) {
             if (is_array($q['rubric']) && isset($q['rubric'][0])) {
-                // New array format (dynamic rubric)
+                // New array format (dynamic rubric).
                 $rubrichtml = '<ul>';
                 foreach ($q['rubric'] as $r) {
                     $marks = isset($r['marks']) ? (int)$r['marks'] : 1;
@@ -272,7 +275,7 @@ require_login();
                 }
                 $rubrichtml .= '</ul>';
             } else {
-                // Legacy format
+                // Legacy format.
                 $rubrichtml = '<ul>';
                 if (!empty($q['rubric']['hazard'])) {
                     $rubrichtml .= '<li><strong>1 mark:</strong> ' . aiquizmaker_safe_html($q['rubric']['hazard']) . '</li>';
@@ -286,13 +289,13 @@ require_login();
                 $rubrichtml .= '</ul>';
             }
         }
-        
-        // Build question text with marking criteria embedded
+
+        // Build question text with marking criteria embedded.
         $markingtext = $totalmarks === 1 ? '1 mark total' : $totalmarks . ' marks total';
         $questionhtml = '<p>' . nl2br(aiquizmaker_safe_html($rawquestion)) . '</p>';
         $questionhtml .= '<p><strong>Marking Criteria (' . $markingtext . '):</strong></p>';
         $questionhtml .= $rubrichtml;
-        
+
         // Question name: use sequential label 'Q1', 'Q2' etc. when a number is available
         // (avoids the double-up where both the name column and text column show the same
         // truncated sentence in the Moodle question bank). Falls back to truncated text
@@ -305,21 +308,22 @@ require_login();
                 $shortname .= '...';
             }
         }
-        
-        // Build grader info with structured sample answer
+
+        // Build grader info with structured sample answer.
         $graderinfo = '<p><strong>Criteria Reference:</strong> ' . aiquizmaker_safe_html($rawcriteria) . '</p>';
         $graderinfo .= '<p><strong>Rubric:</strong></p>' . $rubrichtml;
         $graderinfo .= '<p><strong>Sample Answer:</strong></p>';
         $graderinfo .= aiquizmaker_format_sample_answer($rawsample, $rubric);
-        
-        // Create the question record
+
+        // Create the question record.
         $question = new stdClass();
         $question->category = $categoryid;
         $question->parent = 0;
         $question->name = $shortname;
         $question->questiontext = $questionhtml;
         $question->questiontextformat = FORMAT_HTML;
-        $question->generalfeedback = '<p><strong>Sample Answer:</strong></p>' . aiquizmaker_format_sample_answer($rawsample, $rubric);
+        $question->generalfeedback = '<p><strong>Sample Answer:</strong></p>'
+            . aiquizmaker_format_sample_answer($rawsample, $rubric);
         $question->generalfeedbackformat = FORMAT_HTML;
         $question->defaultmark = $totalmarks;
         $question->penalty = 0;
@@ -332,12 +336,12 @@ require_login();
         $question->timemodified = time();
         $question->createdby = $USER->id;
         $question->modifiedby = $USER->id;
-        
+
         try {
-            // Insert question record
+            // Insert question record.
             $questionid = $DB->insert_record('question', $question);
-            
-            // Insert essay-specific options
+
+            // Insert essay-specific options.
             $essayoptions = new stdClass();
             $essayoptions->questionid = $questionid;
             $essayoptions->responseformat = 'editor';
@@ -353,7 +357,7 @@ require_login();
             $essayoptions->responsetemplateformat = FORMAT_HTML;
             $essayoptions->filetypeslist = null;
             $essayoptions->maxbytes = 0;
-            
+
             $DB->insert_record('qtype_essay_options', $essayoptions);
 
             aiquizmaker_create_question_bank_entry($questionid, $categoryid);
@@ -368,41 +372,42 @@ require_login();
     /**
      * Format structured sample answer for XML output.
      *
-     * @param mixed $sampleAnswer The sample answer (string or array format).
+     * @param mixed $sampleanswer The sample answer (string or array format).
      * @param array $rubric The rubric array for reference.
      * @return string Formatted HTML for the sample answer (for XML CDATA).
      */
-    function aiquizmaker_format_sample_answer_xml($sampleAnswer, $rubric = []) {
-        // If sampleAnswer is a JSON string, decode it first
-        if (is_string($sampleAnswer) && !empty($sampleAnswer)) {
-            $trimmed = trim($sampleAnswer);
+    function aiquizmaker_format_sample_answer_xml($sampleanswer, $rubric = []) {
+        // If sampleAnswer is a JSON string, decode it first.
+        if (is_string($sampleanswer) && !empty($sampleanswer)) {
+            $trimmed = trim($sampleanswer);
             if (strpos($trimmed, '[') === 0 || strpos($trimmed, '{') === 0) {
-                $decoded = json_decode($sampleAnswer, true);
+                $decoded = json_decode($sampleanswer, true);
                 if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                    $sampleAnswer = $decoded;
+                    $sampleanswer = $decoded;
                 }
             }
         }
-        
-        // Handle new structured format (array of criteria with responses)
-        if (is_array($sampleAnswer) && isset($sampleAnswer[0])) {
+
+        // Handle new structured format (array of criteria with responses).
+        if (is_array($sampleanswer) && isset($sampleanswer[0])) {
             $html = '<div style="margin-top: 10px;">';
-            foreach ($sampleAnswer as $index => $item) {
+            foreach ($sampleanswer as $index => $item) {
                 $marks = isset($item['marks']) ? (int)$item['marks'] : 1;
                 $response = isset($item['response']) ? $item['response'] : '';
                 $response = str_replace(']]>', ']]]]><![CDATA[>', $response);
                 $marktext = $marks === 1 ? '1 mark' : $marks . ' marks';
-                
-                // Get the matching rubric description if available
-                $rubricDesc = '';
+
+                // Get the matching rubric description if available.
+                $rubricdesc = '';
                 if (isset($rubric[$index]) && isset($rubric[$index]['description'])) {
-                    $rubricDesc = str_replace(']]>', ']]]]><![CDATA[>', $rubric[$index]['description']);
+                    $rubricdesc = str_replace(']]>', ']]]]><![CDATA[>', $rubric[$index]['description']);
                 }
-                
-                $html .= '<div style="margin-bottom: 12px; padding: 8px; background: #f8f9fa; border-left: 3px solid #0073aa; border-radius: 4px;">';
+
+                $html .= '<div style="margin-bottom: 12px; padding: 8px; background: #f8f9fa; border-left: 3px' .
+                    ' solid #0073aa; border-radius: 4px;">';
                 $html .= '<p style="margin: 0 0 6px 0;"><strong style="color: #0073aa;">' . $marktext . ':</strong>';
-                if ($rubricDesc) {
-                    $html .= ' <em style="color: #666;">' . $rubricDesc . '</em>';
+                if ($rubricdesc) {
+                    $html .= ' <em style="color: #666;">' . $rubricdesc . '</em>';
                 }
                 $html .= '</p>';
                 $html .= '<p style="margin: 0;">' . nl2br($response) . '</p>';
@@ -411,18 +416,21 @@ require_login();
             $html .= '</div>';
             return $html;
         }
-        
-        // Handle legacy string format
-        if (is_string($sampleAnswer) && !empty($sampleAnswer)) {
-            $sampleAnswer = str_replace(']]>', ']]]]><![CDATA[>', $sampleAnswer);
-            return '<p>' . nl2br($sampleAnswer) . '</p>';
+
+        // Handle legacy string format.
+        if (is_string($sampleanswer) && !empty($sampleanswer)) {
+            $sampleanswer = str_replace(']]>', ']]]]><![CDATA[>', $sampleanswer);
+            return '<p>' . nl2br($sampleanswer) . '</p>';
         }
-        
+
         return '<p><em>No sample answer provided.</em></p>';
     }
 
     /**
      * Escape text for use inside CDATA sections.
+     *
+     * @param string $text
+     * @return string
      */
     function aiquizmaker_cdata(string $text): string {
         return '<![CDATA[' . str_replace(']]>', ']]]]><![CDATA[>', $text) . ']]>';
@@ -430,6 +438,9 @@ require_login();
 
     /**
      * Safely build a short question name for XML (max 80 chars, XML-encoded for use in <name><text>).
+     *
+     * @param string $text
+     * @return string
      */
     function aiquizmaker_shortname(string $text): string {
         $plain = strip_tags($text);
@@ -444,6 +455,9 @@ require_login();
     /**
      * Safely build a short question name for DB (max 80 chars, plain text — no HTML encoding).
      * Use this for the question.name column which is a plain-text field.
+     *
+     * @param string $text
+     * @return string
      */
     function aiquizmaker_shortname_plain(string $text): string {
         $plain = strip_tags($text);
@@ -459,16 +473,19 @@ require_login();
      * C1: Added timecreated, timemodified, createdby, modifiedby to bank entry.
      * C2: Cached table_exists() to avoid N schema queries in bulk operations.
      * C3: Use next version number rather than hardcoding 1.
+     *
+     * @param int $questionid
+     * @param int $categoryid
      */
     function aiquizmaker_create_question_bank_entry(int $questionid, int $categoryid): void {
         global $DB, $USER;
         // C2: Cache table existence checks — avoids repeated schema queries in bulk operations.
-        static $has_qbe = null;
-        static $has_qv  = null;
-        if ($has_qbe === null) {
-            $has_qbe = $DB->get_manager()->table_exists('question_bank_entries');
+        static $hasqbe = null;
+        static $hasqv  = null;
+        if ($hasqbe === null) {
+            $hasqbe = $DB->get_manager()->table_exists('question_bank_entries');
         }
-        if (!$has_qbe) {
+        if (!$hasqbe) {
             return;
         }
         $now = time();
@@ -492,10 +509,10 @@ require_login();
             $entry2->ownerid            = $USER->id;
             $entryid = $DB->insert_record('question_bank_entries', $entry2);
         }
-        if ($has_qv === null) {
-            $has_qv = $DB->get_manager()->table_exists('question_versions');
+        if ($hasqv === null) {
+            $hasqv = $DB->get_manager()->table_exists('question_versions');
         }
-        if ($has_qv) {
+        if ($hasqv) {
             $version = new stdClass();
             $version->questionbankentryid = $entryid;
             $version->questionid          = $questionid;
@@ -513,6 +530,9 @@ require_login();
 
     /**
      * Create a Multiple Choice question in the Moodle question bank.
+     *
+     * @param array $q
+     * @param int $categoryid
      */
     function aiquizmaker_create_multichoice_question(array $q, int $categoryid) {
         global $DB, $USER;
@@ -546,7 +566,9 @@ require_login();
         // G2: Detect multi-answer intent from choices — if more than one choice is correct, allow multiple selection.
         $correctcount = 0;
         foreach ($choices as $ch) {
-            if (!empty($ch['isCorrect'])) { $correctcount++; }
+            if (!empty($ch['isCorrect'])) {
+                $correctcount++;
+            }
         }
         $mcsingle = ($correctcount > 1) ? 0 : 1;
 
@@ -613,6 +635,9 @@ require_login();
 
     /**
      * Create a True/False question in the Moodle question bank.
+     *
+     * @param array $q
+     * @param int $categoryid
      */
     function aiquizmaker_create_truefalse_question(array $q, int $categoryid) {
         global $DB, $USER;
@@ -681,6 +706,9 @@ require_login();
 
     /**
      * Create a Matching question in the Moodle question bank.
+     *
+     * @param array $q
+     * @param int $categoryid
      */
     function aiquizmaker_create_matching_question(array $q, int $categoryid) {
         global $DB, $USER;
@@ -733,10 +761,10 @@ require_login();
         $DB->insert_record('qtype_match_options', $matchopts);
 
         foreach ($matchpairs as $pair) {
-            $subq_text = clean_param(isset($pair['subquestion']) ? $pair['subquestion'] : '', PARAM_TEXT);
-            $suba_text = clean_param(isset($pair['subanswer'])   ? $pair['subanswer']   : '', PARAM_TEXT);
+            $subqtext = clean_param(isset($pair['subquestion']) ? $pair['subquestion'] : '', PARAM_TEXT);
+            $subatext = clean_param(isset($pair['subanswer']) ? $pair['subanswer'] : '', PARAM_TEXT);
             // B5: Skip pairs where either the subquestion or answer is empty — blank rows cause unlabelled dropdowns.
-            if ($subq_text === '' || $suba_text === '') {
+            if ($subqtext === '' || $subatext === '') {
                 continue;
             }
             $sub = new stdClass();
@@ -745,11 +773,11 @@ require_login();
             // subquestions — Moodle then showed "This part of the question was deleted after the
             // attempt was started." Fix: use the correct column name 'questionid'.
             $sub->questionid        = $questionid;
-            $sub->questiontext      = $subq_text;
+            $sub->questiontext      = $subqtext;
             // A6: Moodle matching renderer calls format_text($sub->questiontext, $sub->questiontextformat) —
-            //     FORMAT_HTML is the correct format for stored HTML-safe subquestion text.
+            // FORMAT_HTML is the correct format for stored HTML-safe subquestion text.
             $sub->questiontextformat = FORMAT_HTML;
-            $sub->answertext        = $suba_text;
+            $sub->answertext        = $subatext;
             $DB->insert_record('qtype_match_subquestions', $sub);
         }
 
@@ -769,6 +797,9 @@ require_login();
      *   convention the first choice is the correct one). Empty/whitespace-only choices are
      *   also removed.
      *   Returns the deduplicated group (array of strings, 0-indexed).
+     *
+     * @param mixed $group
+     * @return array
      */
     function aiquizmaker_dedupe_gapselect_group($group): array {
         if (!is_array($group)) {
@@ -797,6 +828,9 @@ require_login();
      * Used at every codepath that handles AI-returned gapselect data (criteria mode,
      * generate-from-questions mode, regenerate mode, and as a final defence in the DB
      * writer and the XML writer).
+     *
+     * @param array $selectoptions
+     * @return array
      */
     function aiquizmaker_dedupe_gapselect_all(array $selectoptions): array {
         $out = [];
@@ -811,6 +845,9 @@ require_login();
      * The questionText must contain [[n]] placeholders where n is a 1-based group index.
      * selectOptions is an array of groups: each group is an array of choice strings.
      * The first choice in each group is the correct answer.
+     *
+     * @param array $q
+     * @param int $categoryid
      */
     function aiquizmaker_create_gapselect_question(array $q, int $categoryid) {
         global $DB, $USER;
@@ -881,37 +918,37 @@ require_login();
 
         // Insert answer choices — each group is a set of options; group number matches [[n]] in question text.
         // FIX-QM-GAPSELECT-FEEDBACK (v3.16.62): Moodle qtype_gapselect_base stores the GROUP NUMBER
-        //   in the FEEDBACK field (not fraction). Moodle's get_question_options() groups answers by
-        //   $record->feedback to build the per-blank choice lists.
-        //   v3.16.61 incorrectly set fraction=$groupnum and feedback='' — this meant Moodle read every
-        //   choice as having feedback='' (empty string = group ''), so all choices appeared in the same
-        //   group (Group A/blank 1) regardless of which blank they belonged to. Fixed in v3.16.62.
-        //   Correct convention (Moodle MOODLE_403_STABLE qtype_gapselect_base.php):
-        //     fraction       = 1.0 for the FIRST choice in each group (correct answer); 0 for distractors.
-        //                      Moodle's is_correct_response() checks fraction > 0 — if all choices have
-        //                      fraction=0, no answer is ever graded correct (BUG-QM-GAPSELECT-FRACTION).
-        //     feedback       = (string) group number  e.g. '1', '2', '3' — Moodle groups by this value
-        //     answerformat   = FORMAT_HTML
-        //     feedbackformat = FORMAT_HTML
+        // in the FEEDBACK field (not fraction). Moodle's get_question_options() groups answers by
+        // $record->feedback to build the per-blank choice lists.
+        // v3.16.61 incorrectly set fraction=$groupnum and feedback='' — this meant Moodle read every
+        // choice as having feedback='' (empty string = group ''), so all choices appeared in the same
+        // group (Group A/blank 1) regardless of which blank they belonged to. Fixed in v3.16.62.
+        // Correct convention (Moodle MOODLE_403_STABLE qtype_gapselect_base.php):
+        // fraction       = 1.0 for the FIRST choice in each group (correct answer); 0 for distractors.
+        // Moodle's is_correct_response() checks fraction > 0 — if all choices have
+        // fraction=0, no answer is ever graded correct (BUG-QM-GAPSELECT-FRACTION).
+        // feedback       = (string) group number  e.g. '1', '2', '3' — Moodle groups by this value
+        // answerformat   = FORMAT_HTML
+        // feedbackformat = FORMAT_HTML
         // BUG-QM-GAPSELECT-FRACTION (v3.16.65): v3.16.62 set fraction=0 for ALL choices, which meant
-        //   Moodle's is_correct_response() always returned false and students could never earn marks.
-        //   Fixed: first choice in each group (the correct answer) now has fraction=1.0.
+        // Moodle's is_correct_response() always returned false and students could never earn marks.
+        // Fixed: first choice in each group (the correct answer) now has fraction=1.0.
         // The first choice in each group is the correct answer (must be inserted first).
         $answersinserted = 0;
         // FIX-QM-GAPSELECT-JUMPBY3 (v3.16.65): Derive group numbers from the [[N]] placeholders
         // in the question text so the answer choices match the correct dropdown regardless of
         // whether the sentence uses sequential [[1]],[[2]] or any other numbering.
         preg_match_all('/\[\[(\d+)\]\]/', $questiontext, $phmatches);
-        $placeholder_nums = array_map('intval', $phmatches[1] ?? []);
+        $placeholdernums = array_map('intval', $phmatches[1] ?? []);
 
         // FIX-QM-GAPSELECT-COUNT-MISMATCH (v3.16.73): Validate that selectOptions count matches
         // the number of [[n]] placeholders. A mismatch means either:
-        //   A. selectOptions has MORE groups than gaps — extras are silently ignored (safe to truncate).
-        //   B. selectOptions has FEWER groups than gaps — some gaps would have no choices, causing
-        //      Moodle to emit "Warning: Undefined array key N" on every question render/attempt.
+        // A. selectOptions has MORE groups than gaps — extras are silently ignored (safe to truncate).
+        // B. selectOptions has FEWER groups than gaps — some gaps would have no choices, causing
+        // Moodle to emit "Warning: Undefined array key N" on every question render/attempt.
         // Strategy: truncate extras (case A). Refuse to create (return false) for case B —
         // better to skip the question and surface it as a "skipped" item than to save broken data.
-        $gapcount = count($placeholder_nums);
+        $gapcount = count($placeholdernums);
         $groupcount = count($selectoptions);
         if ($gapcount === 0 || $groupcount === 0) {
             return false;
@@ -934,7 +971,7 @@ require_login();
         $selectoptions = aiquizmaker_dedupe_gapselect_all($selectoptions);
 
         foreach ($selectoptions as $groupidx => $choices) {
-            $groupnum = isset($placeholder_nums[$groupidx]) ? $placeholder_nums[$groupidx] : ($groupidx + 1);
+            $groupnum = isset($placeholdernums[$groupidx]) ? $placeholdernums[$groupidx] : ($groupidx + 1);
             if (!is_array($choices) || count($choices) < 2) {
                 // Skip invalid groups (must have at least one correct + one distractor).
                 continue;
@@ -948,7 +985,7 @@ require_login();
                 // Distractors (all subsequent choices in the group) = fraction=0.
                 // Moodle's qtype_gapselect_base::is_correct_response() checks fraction > 0 to grade.
                 $answer->fraction       = ($choiceidx === 0) ? 1.0 : 0.0;
-                $answer->feedback       = (string) $groupnum;  // group number per Moodle convention
+                $answer->feedback       = (string) $groupnum;  // Group number per Moodle convention.
                 $answer->feedbackformat = FORMAT_HTML;
                 $DB->insert_record('question_answers', $answer);
                 $answersinserted++;
@@ -968,6 +1005,9 @@ require_login();
 
     /**
      * Create a Short Answer (Missing Word / Fill in the Blank) question in the Moodle question bank.
+     *
+     * @param array $q
+     * @param int $categoryid
      */
     function aiquizmaker_create_shortanswer_question(array $q, int $categoryid) {
         global $DB, $USER;
@@ -1009,7 +1049,7 @@ require_login();
 
         $saopts = new stdClass();
         $saopts->questionid = $questionid;
-        $saopts->usecase    = 0; // case insensitive
+        $saopts->usecase    = 0; // Case insensitive.
         $DB->insert_record('qtype_shortanswer_options', $saopts);
 
         // B3: Filter empty strings — an empty accepted answer acts as a wildcard matching ANY student input.
@@ -1028,10 +1068,10 @@ require_login();
         foreach ($acceptedanswers as $ans) {
             $answer = new stdClass();
             $answer->question      = $questionid;
-            $answer->answer        = $ans; // already clean_param'd above
+            $answer->answer        = $ans; // Already clean_param'd above
             // A3: Moodle shortanswer comparison uses FORMAT_MOODLE (0) for stored answers.
             $answer->answerformat  = FORMAT_MOODLE;
-            $answer->fraction      = 1.0; // all accepted answers award full marks
+            $answer->fraction      = 1.0; // All accepted answers award full marks
             // H1: All accepted answers get 'Correct!' feedback so students see it regardless of which synonym they used.
             $answer->feedback      = 'Correct!';
             // A4: Moodle shortanswer feedback uses FORMAT_HTML.
@@ -1046,6 +1086,9 @@ require_login();
     /**
      * Create a Moodle description question in the question bank.
      * Description questions display instructional text in a quiz without any answer input.
+     *
+     * @param array $q
+     * @param int $categoryid
      */
     function aiquizmaker_create_description_question(array $q, int $categoryid) {
         global $DB, $USER;
@@ -1057,20 +1100,20 @@ require_login();
         $question->category              = $categoryid;
         $question->parent                = 0;
         // N1: Description questions are section headings — their name is always derived from
-        //     their heading text, never prefixed with a Q number. The question bank display
-        //     shows name + text; using the heading text as both makes the list clean.
+        // their heading text, never prefixed with a Q number. The question bank display
+        // shows name + text; using the heading text as both makes the list clean.
         $question->name                  = aiquizmaker_shortname($questiontext);
         // D1: Render as a bold paragraph using Moodle's default paragraph margin.
-        //     The previous `margin:0` collapsed the content area height so that Moodle's
-        //     "Information" label (in the left column of the 2-column quiz layout) appeared
-        //     vertically misaligned — floating above the content box instead of sitting next
-        //     to it. Removing the margin override lets Moodle's theme apply its standard
-        //     paragraph spacing, giving the content box natural height and keeping the
-        //     "Information" label aligned with the text.
-        //     Note: we intentionally avoid <h4> — an earlier version used it and created a
-        //     double-heading effect (Moodle's own "Information" label + a second bold heading
-        //     inside the box) that looked oversized. <p><strong> gives clean bold text without
-        //     a second heading level.
+        // The previous `margin:0` collapsed the content area height so that Moodle's
+        // "Information" label (in the left column of the 2-column quiz layout) appeared
+        // vertically misaligned — floating above the content box instead of sitting next
+        // to it. Removing the margin override lets Moodle's theme apply its standard
+        // paragraph spacing, giving the content box natural height and keeping the
+        // "Information" label aligned with the text.
+        // Note: we intentionally avoid <h4> — an earlier version used it and created a
+        // double-heading effect (Moodle's own "Information" label + a second bold heading
+        // inside the box) that looked oversized. <p><strong> gives clean bold text without
+        // a second heading level.
         $escaped = htmlspecialchars($questiontext, ENT_QUOTES);
         $question->questiontext          = '<p><strong>' . $escaped . '</strong></p>';
         $question->questiontextformat    = FORMAT_HTML;
@@ -1080,7 +1123,7 @@ require_login();
         $question->penalty               = 0;
         $question->qtype                 = 'description';
         // D2: Moodle requires length=0 for description questions (they do not count toward the
-        //     quiz total question count). length=1 caused Moodle to treat it as a gradable slot.
+        // quiz total question count). length=1 caused Moodle to treat it as a gradable slot.
         $question->length                = 0;
         $question->stamp                 = make_unique_id_code();
         $question->version               = make_unique_id_code();
@@ -1127,7 +1170,7 @@ require_login();
 
         // Default mark from the question record (defaultmark is stored as a decimal string).
         // D3: Do NOT use ?: 1 here — PHP treats 0 as falsy, so description questions (defaultmark=0)
-        //     would incorrectly receive maxmark=1 in the quiz slot. Explicit null/false check instead.
+        // would incorrectly receive maxmark=1 in the quiz slot. Explicit null/false check instead.
         $rawmark = $DB->get_field('question', 'defaultmark', ['id' => $questionid]);
         $defaultmark = ($rawmark !== false && $rawmark !== null) ? (float)$rawmark : 1.0;
 
@@ -1165,6 +1208,9 @@ require_login();
 
     /**
      * Route question creation to the correct creator based on moodleQuestionType.
+     *
+     * @param array $q
+     * @param int $categoryid
      */
     function aiquizmaker_create_question(array $q, int $categoryid) {
         $qtype = isset($q['moodleQuestionType']) ? $q['moodleQuestionType'] : 'essay';
@@ -1189,6 +1235,12 @@ require_login();
 
     /* ---- XML helper functions ---- */
 
+    /**
+     * Aiquizmaker xml essay block.
+     *
+     * @param array $q
+     * @return string
+     */
     function aiquizmaker_xml_essay_block(array $q): string {
         $rawquestion = isset($q['questionText']) ? $q['questionText'] : '';
         $rawsample   = isset($q['sampleAnswer']) ? $q['sampleAnswer'] : '';
@@ -1248,6 +1300,12 @@ require_login();
         return $xml;
     }
 
+    /**
+     * Aiquizmaker xml multichoice block.
+     *
+     * @param array $q
+     * @return string
+     */
     function aiquizmaker_xml_multichoice_block(array $q): string {
         $questiontext = isset($q['questionText']) ? $q['questionText'] : '';
         $choices      = isset($q['choices']) && is_array($q['choices']) ? $q['choices'] : [];
@@ -1262,7 +1320,7 @@ require_login();
         $xmlcorrectcount = count(array_filter($choices, fn($c) => !empty($c['isCorrect'])));
         $xmlsingle = ($xmlcorrectcount > 1) ? 0 : 1;
         // G5: Fallback — if no correct answer, mark first choice correct in XML output.
-        $hascorrect_xml = ($xmlcorrectcount > 0);
+        $hascorrectxml = ($xmlcorrectcount > 0);
 
         $shortname = isset($q['_qnum']) ? 'Q' . (int)$q['_qnum'] : aiquizmaker_shortname($questiontext);
         /* BUG-QM-CRITERIA-QTEXT-XML (MCQ): criteriaReference must not be injected into
@@ -1272,7 +1330,9 @@ require_login();
         $xml  = '  <question type="multichoice">' . "\n";
         $xml .= '    <name><text>' . $shortname . '</text></name>' . "\n";
         $xml .= '    <questiontext format="html"><text>' . aiquizmaker_cdata($qtextbody) . '</text></questiontext>' . "\n";
-        $xml .= '    <generalfeedback format="html"><text>' . aiquizmaker_cdata($genfeedback ? '<p>' . nl2br(htmlspecialchars($genfeedback)) . '</p>' : '') . '</text></generalfeedback>' . "\n";
+        $xml .= '    <generalfeedback format="html"><text>'
+            . aiquizmaker_cdata($genfeedback ? '<p>' . nl2br(htmlspecialchars($genfeedback)) . '</p>' : '')
+            . '</text></generalfeedback>' . "\n";
         $xml .= '    <defaultgrade>1</defaultgrade>' . "\n";
         $xml .= '    <penalty>' . $xmlpenalty . '</penalty>' . "\n";
         $xml .= '    <single>' . $xmlsingle . '</single>' . "\n";
@@ -1285,17 +1345,17 @@ require_login();
         if ($xmlsingle === 0) {
             $xml .= '    <shownumcorrect/>' . "\n";
         }
-        $firstcorrect_xml_set = false;
+        $firstcorrectxmlset = false;
         foreach ($choices as $choice) {
-            $isCorrect = !empty($choice['isCorrect']);
+            $iscorrect = !empty($choice['isCorrect']);
             // G5: Ensure at least one answer is marked correct.
-            if (!$hascorrect_xml && !$firstcorrect_xml_set) {
-                $isCorrect = true;
-                $firstcorrect_xml_set = true;
+            if (!$hascorrectxml && !$firstcorrectxmlset) {
+                $iscorrect = true;
+                $firstcorrectxmlset = true;
             }
-            $fraction     = $isCorrect ? '100' : '0';
+            $fraction     = $iscorrect ? '100' : '0';
             // D2/D3: Do NOT htmlspecialchars inside CDATA — CDATA passes content literally;
-            //         double-encoding would render '&' as literal '&amp;' after import.
+            // double-encoding would render '&' as literal '&amp;' after import.
             $choicetext   = isset($choice['text']) ? $choice['text'] : '';
             $choicefeedback = isset($choice['feedback']) ? $choice['feedback'] : '';
             $xml .= '    <answer fraction="' . $fraction . '" format="html">' . "\n";
@@ -1307,6 +1367,12 @@ require_login();
         return $xml;
     }
 
+    /**
+     * Aiquizmaker xml truefalse block.
+     *
+     * @param array $q
+     * @return string
+     */
     function aiquizmaker_xml_truefalse_block(array $q): string {
         $questiontext  = isset($q['questionText']) ? $q['questionText'] : '';
         $correctanswer = !empty($q['correctAnswer']);
@@ -1320,8 +1386,11 @@ require_login();
 
         $xml  = '  <question type="truefalse">' . "\n";
         $xml .= '    <name><text>' . $shortname . '</text></name>' . "\n";
-        $xml .= '    <questiontext format="html"><text>' . aiquizmaker_cdata('<p>' . nl2br(htmlspecialchars($questiontext)) . '</p>') . '</text></questiontext>' . "\n";
-        $xml .= '    <generalfeedback format="html"><text>' . aiquizmaker_cdata($explanation ? '<p>' . nl2br(htmlspecialchars($explanation)) . '</p>' : '') . '</text></generalfeedback>' . "\n";
+        $xml .= '    <questiontext format="html"><text>'
+            . aiquizmaker_cdata('<p>' . nl2br(htmlspecialchars($questiontext)) . '</p>') . '</text></questiontext>' . "\n";
+        $xml .= '    <generalfeedback format="html"><text>'
+            . aiquizmaker_cdata($explanation ? '<p>' . nl2br(htmlspecialchars($explanation)) . '</p>' : '')
+            . '</text></generalfeedback>' . "\n";
         $xml .= '    <defaultgrade>1</defaultgrade>' . "\n";
         $xml .= '    <penalty>1</penalty>' . "\n";
         // D1: Moodle XML importer is case-sensitive for T/F answer text — must be lowercase 'true'/'false'.
@@ -1339,6 +1408,12 @@ require_login();
         return $xml;
     }
 
+    /**
+     * Aiquizmaker xml matching block.
+     *
+     * @param array $q
+     * @return string
+     */
     function aiquizmaker_xml_matching_block(array $q): string {
         $questiontext = isset($q['questionText']) ? $q['questionText'] : 'Match each term to its correct definition:';
         $matchpairs   = isset($q['matchPairs']) && is_array($q['matchPairs']) ? $q['matchPairs'] : [];
@@ -1361,18 +1436,22 @@ require_login();
         $shortname = isset($q['_qnum']) ? 'Q' . (int)$q['_qnum'] : aiquizmaker_shortname($questiontext);
         $xml  = '  <question type="match">' . "\n";
         $xml .= '    <name><text>' . $shortname . '</text></name>' . "\n";
-        $xml .= '    <questiontext format="html"><text>' . aiquizmaker_cdata('<p>' . nl2br(htmlspecialchars($questiontext)) . '</p>') . '</text></questiontext>' . "\n";
-        $xml .= '    <generalfeedback format="html"><text>' . aiquizmaker_cdata($explanation ? '<p>' . nl2br(htmlspecialchars($explanation)) . '</p>' : '') . '</text></generalfeedback>' . "\n";
+        $xml .= '    <questiontext format="html"><text>'
+            . aiquizmaker_cdata('<p>' . nl2br(htmlspecialchars($questiontext)) . '</p>') . '</text></questiontext>' . "\n";
+        $xml .= '    <generalfeedback format="html"><text>'
+            . aiquizmaker_cdata($explanation ? '<p>' . nl2br(htmlspecialchars($explanation)) . '</p>' : '')
+            . '</text></generalfeedback>' . "\n";
         $xml .= '    <defaultgrade>' . $totalmarks . '</defaultgrade>' . "\n";
         $xml .= '    <penalty>0</penalty>' . "\n";
         $xml .= '    <shuffleanswers>1</shuffleanswers>' . "\n";
         $xml .= '    <correctfeedback format="html"><text>Well done!</text></correctfeedback>' . "\n";
-        $xml .= '    <partiallycorrectfeedback format="html"><text>Parts of your response are correct.</text></partiallycorrectfeedback>' . "\n";
+        $xml .= '    <partiallycorrectfeedback format="html"><text>Parts of your response are' .
+            ' correct.</text></partiallycorrectfeedback>' . "\n";
         $xml .= '    <incorrectfeedback format="html"><text>That is not correct.</text></incorrectfeedback>' . "\n";
         foreach ($matchpairs as $pair) {
             // D4/D5: Do NOT htmlspecialchars inside CDATA — it double-encodes entities on import.
             $subq = isset($pair['subquestion']) ? $pair['subquestion'] : '';
-            $suba = isset($pair['subanswer'])   ? $pair['subanswer']   : '';
+            $suba = isset($pair['subanswer']) ? $pair['subanswer'] : '';
             $xml .= '    <subquestion format="html">' . "\n";
             $xml .= '      <text>' . aiquizmaker_cdata($subq) . '</text>' . "\n";
             $xml .= '      <answer><text>' . aiquizmaker_cdata($suba) . '</text></answer>' . "\n";
@@ -1386,6 +1465,9 @@ require_login();
      * Generate Moodle XML block for a Select Missing Words (gapselect) question.
      * questionText must contain [[n]] placeholders (1-based group index).
      * selectOptions is an array of groups; first item in each group is the correct answer.
+     *
+     * @param array $q
+     * @return string
      */
     function aiquizmaker_xml_gapselect_block(array $q): string {
         $questiontext  = isset($q['questionText']) ? $q['questionText'] : '';
@@ -1403,19 +1485,19 @@ require_login();
         // FIX-QM-GAPSELECT-JUMPBY3 (v3.16.65): Derive group numbers from the [[N]] placeholders
         // in the question text so that choices land in the correct dropdown for any numbering scheme.
         preg_match_all('/\[\[(\d+)\]\]/', $questiontext, $xmlphmatches);
-        $xml_placeholder_nums = array_map('intval', $xmlphmatches[1] ?? []);
+        $xmlplaceholdernums = array_map('intval', $xmlphmatches[1] ?? []);
 
         // FIX-QM-GAPSELECT-COUNT-MISMATCH (v3.16.73): Same guardrail as DB path — truncate excess
         // groups or return empty string to suppress a broken XML <question> block.
-        $xml_gapcount   = count($xml_placeholder_nums);
-        $xml_groupcount = count($selectoptions);
-        if ($xml_gapcount === 0 || $xml_groupcount === 0) {
+        $xmlgapcount   = count($xmlplaceholdernums);
+        $xmlgroupcount = count($selectoptions);
+        if ($xmlgapcount === 0 || $xmlgroupcount === 0) {
             return '';
         }
-        if ($xml_groupcount > $xml_gapcount) {
-            $selectoptions   = array_slice($selectoptions, 0, $xml_gapcount);
-            $xml_groupcount  = $xml_gapcount;
-        } else if ($xml_groupcount < $xml_gapcount) {
+        if ($xmlgroupcount > $xmlgapcount) {
+            $selectoptions   = array_slice($selectoptions, 0, $xmlgapcount);
+            $xmlgroupcount  = $xmlgapcount;
+        } else if ($xmlgroupcount < $xmlgapcount) {
             return '';
         }
 
@@ -1425,27 +1507,35 @@ require_login();
         $selectoptions = aiquizmaker_dedupe_gapselect_all($selectoptions);
 
         $shortname    = isset($q['_qnum']) ? 'Q' . (int)$q['_qnum'] : aiquizmaker_shortname($questiontext);
-        $numgaps      = $xml_gapcount;
+        $numgaps      = $xmlgapcount;
         $defaultgrade = max(1, $numgaps);
 
         $xml  = '  <question type="gapselect">' . "\n";
         // D8: $shortname from aiquizmaker_shortname() already has htmlspecialchars applied — use as-is,
-        //     do NOT double-encode with another htmlspecialchars call.
+        // do NOT double-encode with another htmlspecialchars call.
         $xml .= '    <name><text>' . $shortname . '</text></name>' . "\n";
-        $xml .= '    <questiontext format="html"><text>' . aiquizmaker_cdata('<p>' . nl2br(htmlspecialchars($questiontext)) . '</p>') . '</text></questiontext>' . "\n";
-        $xml .= '    <generalfeedback format="html"><text>' . aiquizmaker_cdata($genfeedback ? '<p>' . nl2br(htmlspecialchars($genfeedback)) . '</p>' : '') . '</text></generalfeedback>' . "\n";
+        $xml .= '    <questiontext format="html"><text>'
+            . aiquizmaker_cdata('<p>' . nl2br(htmlspecialchars($questiontext)) . '</p>') . '</text></questiontext>' . "\n";
+        $xml .= '    <generalfeedback format="html"><text>'
+            . aiquizmaker_cdata($genfeedback ? '<p>' . nl2br(htmlspecialchars($genfeedback)) . '</p>' : '')
+            . '</text></generalfeedback>' . "\n";
         $xml .= '    <defaultgrade>' . $defaultgrade . '</defaultgrade>' . "\n";
         $xml .= '    <penalty>0</penalty>' . "\n";
         $xml .= '    <shuffleanswers>1</shuffleanswers>' . "\n";
         $xml .= '    <correctfeedback format="html"><text>Well done!</text></correctfeedback>' . "\n";
-        $xml .= '    <partiallycorrectfeedback format="html"><text>Parts of your response are correct.</text></partiallycorrectfeedback>' . "\n";
+        $xml .= '    <partiallycorrectfeedback format="html"><text>Parts of your response are' .
+            ' correct.</text></partiallycorrectfeedback>' . "\n";
         $xml .= '    <incorrectfeedback format="html"><text>That is not correct.</text></incorrectfeedback>' . "\n";
         $xml .= '    <shownumcorrect>1</shownumcorrect>' . "\n";
         foreach ($selectoptions as $groupidx => $choices) {
-            $groupnum = isset($xml_placeholder_nums[$groupidx]) ? $xml_placeholder_nums[$groupidx] : ($groupidx + 1);
+            $groupnum = isset($xmlplaceholdernums[$groupidx]) ? $xmlplaceholdernums[$groupidx] : ($groupidx + 1);
             foreach ($choices as $choicetext) {
                 $xml .= '    <selectoption>' . "\n";
-                $xml .= '      <text>' . htmlspecialchars(clean_param($choicetext, PARAM_TEXT), ENT_XML1, 'UTF-8') . '</text>' . "\n";
+                $xml .= '      <text>' . htmlspecialchars(
+                    clean_param($choicetext, PARAM_TEXT),
+                    ENT_XML1,
+                    'UTF-8'
+                ) . '</text>' . "\n";
                 $xml .= '      <group>' . $groupnum . '</group>' . "\n";
                 $xml .= '    </selectoption>' . "\n";
             }
@@ -1454,6 +1544,12 @@ require_login();
         return $xml;
     }
 
+    /**
+     * Aiquizmaker xml shortanswer block.
+     *
+     * @param array $q
+     * @return string
+     */
     function aiquizmaker_xml_shortanswer_block(array $q): string {
         $questiontext    = isset($q['questionText']) ? $q['questionText'] : '';
         $blanksentence   = isset($q['blankSentence']) ? $q['blankSentence'] : '';
@@ -1478,14 +1574,16 @@ require_login();
         $xml  = '  <question type="shortanswer">' . "\n";
         $xml .= '    <name><text>' . $shortname . '</text></name>' . "\n";
         $xml .= '    <questiontext format="html"><text>' . aiquizmaker_cdata($qtexthtml) . '</text></questiontext>' . "\n";
-        $xml .= '    <generalfeedback format="html"><text>' . aiquizmaker_cdata($genfeedback ? '<p>' . nl2br(htmlspecialchars($genfeedback)) . '</p>' : '') . '</text></generalfeedback>' . "\n";
+        $xml .= '    <generalfeedback format="html"><text>'
+            . aiquizmaker_cdata($genfeedback ? '<p>' . nl2br(htmlspecialchars($genfeedback)) . '</p>' : '')
+            . '</text></generalfeedback>' . "\n";
         $xml .= '    <defaultgrade>1</defaultgrade>' . "\n";
         $xml .= '    <penalty>0</penalty>' . "\n";
         $xml .= '    <usecase>0</usecase>' . "\n";
         foreach ($acceptedanswers as $ans) {
             // D6: Use format="moodle_auto_format" so Moodle compares answer as plain text, not HTML.
-            //     format="html" causes Moodle to wrap stored answers in <p> tags before comparison,
-            //     meaning student plain-text input never matches.
+            // format="html" causes Moodle to wrap stored answers in <p> tags before comparison,
+            // meaning student plain-text input never matches.
             // H2: All accepted answers get 'Correct!' feedback — not just the first one.
             $xml .= '    <answer fraction="100" format="moodle_auto_format">' . "\n";
             $xml .= '      <text>' . htmlspecialchars((string)$ans, ENT_XML1, 'UTF-8') . '</text>' . "\n";
@@ -1499,6 +1597,9 @@ require_login();
     /**
      * Generate Moodle XML block for a description (section heading) question.
      * Description questions display instructional text in a quiz without any answer input.
+     *
+     * @param array $q
+     * @return string
      */
     function aiquizmaker_xml_description_block(array $q): string {
         $rawtext = isset($q['questionText']) ? $q['questionText'] : '';
@@ -1506,7 +1607,8 @@ require_login();
         $body    = str_replace(']]>', ']]]]><![CDATA[>', $rawtext);
         $xml = '<question type="description">' . "\n";
         $xml .= '  <name><text>' . $name . '</text></name>' . "\n";
-        $xml .= '  <questiontext format="html"><text><![CDATA[<p><strong>' . $body . '</strong></p>]]></text></questiontext>' . "\n";
+        $xml .= '  <questiontext format="html"><text><![CDATA[<p><strong>' . $body .
+            '</strong></p>]]></text></questiontext>' . "\n";
         $xml .= '  <generalfeedback format="html"><text></text></generalfeedback>' . "\n";
         $xml .= '  <defaultgrade>0</defaultgrade>' . "\n";
         $xml .= '  <penalty>0</penalty>' . "\n";
@@ -1518,21 +1620,24 @@ require_login();
     /**
      * Generate Moodle XML for all question types.
      * Supports essay, multichoice, truefalse, matching, gapselect, shortanswer, description.
+     *
+     * @param array $questions
+     * @return string
      */
     function aiquizmaker_generate_moodle_xml(array $questions): string {
         $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
         $xml .= '<quiz>' . "\n";
         // N1: Track a separate counter for real questions so description (section heading) questions
-        //     do NOT consume a Q number. Descriptions are named from their heading text only.
-        //     Real questions are named Q1, Q2, Q3 ... skipping descriptions in the count.
-        $xml_real_qnum = 0;
-        foreach ($questions as $xml_idx => $q) {
+        // do NOT consume a Q number. Descriptions are named from their heading text only.
+        // Real questions are named Q1, Q2, Q3 ... skipping descriptions in the count.
+        $xmlrealqnum = 0;
+        foreach ($questions as $xmlidx => $q) {
             $qtype = isset($q['moodleQuestionType']) ? $q['moodleQuestionType'] : 'essay';
             if ($qtype === 'description') {
-                $q['_qnum'] = null; // no Q number — name uses heading text
+                $q['_qnum'] = null; // No Q number — name uses heading text.
             } else {
-                $xml_real_qnum++;
-                $q['_qnum'] = $xml_real_qnum;
+                $xmlrealqnum++;
+                $q['_qnum'] = $xmlrealqnum;
             }
             switch ($qtype) {
                 case 'description':
@@ -1602,7 +1707,7 @@ require_login();
             // No credit balance to show: generation runs on the site's own AI.
             aiquizmaker_send_response(['success' => false, 'byok' => true]);
         }
-        // Check configuration first
+        // Check configuration first.
         if (!$siteid || !$apikey) {
             aiquizmaker_send_response([
                 'success' => false,
@@ -1610,8 +1715,8 @@ require_login();
                 'debug' => [
                     'siteid_set' => !empty($siteid),
                     'apikey_set' => !empty($apikey),
-                    'apikey_length' => strlen($apikey)
-                ]
+                    'apikey_length' => strlen($apikey),
+                ],
             ]);
         }
 
@@ -1626,8 +1731,8 @@ require_login();
                 'error' => 'Connection to API failed',
                 'debug' => [
                     'error' => $res['error'],
-                    'httpcode' => $res['httpcode']
-                ]
+                    'httpcode' => $res['httpcode'],
+                ],
             ]);
         }
 
@@ -1639,8 +1744,8 @@ require_login();
                 'error' => 'Invalid API response',
                 'debug' => [
                     'httpcode' => $res['httpcode'],
-                    'body_preview' => substr($res['body'], 0, 200)
-                ]
+                    'body_preview' => substr($res['body'], 0, 200),
+                ],
             ]);
         }
 
@@ -1651,18 +1756,18 @@ require_login();
                 'debug' => [
                     'httpcode' => $res['httpcode'],
                     'apikey_length' => strlen($apikey),
-                    'siteid' => $siteid
-                ]
+                    'siteid' => $siteid,
+                ],
             ]);
         }
 
-        // Flexible field mapping (same as AI Grader)
+        // Flexible field mapping (same as AI Grader).
         $credits = null;
         if (isset($data['credits'])) {
             $credits = (int)$data['credits'];
-        } elseif (isset($data['balance'])) {
+        } else if (isset($data['balance'])) {
             $credits = (int)$data['balance'];
-        } elseif (isset($data['creditsRemaining'])) {
+        } else if (isset($data['creditsRemaining'])) {
             $credits = (int)$data['creditsRemaining'];
         }
 
@@ -1670,14 +1775,14 @@ require_login();
             aiquizmaker_send_response([
                 'success' => false,
                 'error' => 'Credits field missing in response',
-                'debug' => ['keys_received' => array_keys($data)]
+                'debug' => ['keys_received' => array_keys($data)],
             ]);
         }
 
         aiquizmaker_send_response([
             'success' => true,
             'credits' => $credits,
-            'buyUrl' => 'https://lms-labs.com/pricing?siteId=' . urlencode($siteid)
+            'buyUrl' => 'https://lms-labs.com/pricing?siteId=' . urlencode($siteid),
         ]);
     }
 
@@ -1685,7 +1790,7 @@ require_login();
        ACTION: GET INDUSTRIES
        ============================================================ */
     if ($action === 'getindustries') {
-        // Try API first if configured
+        // Try API first if configured.
         if ($siteid && $apikey) {
             $url = 'https://lms-labs.com/api/industries?siteId=' .
                     urlencode($siteid) . '&apiKey=' . urlencode($apikey);
@@ -1697,16 +1802,16 @@ require_login();
                 if ($data && isset($data['industries'])) {
                     aiquizmaker_send_response([
                         'success' => true,
-                        'industries' => $data['industries']
+                        'industries' => $data['industries'],
                     ]);
                 }
             }
         }
 
-        // Fallback to static industries
+        // Fallback to static industries.
         aiquizmaker_send_response([
             'success' => true,
-            'industries' => aiquizmaker_get_fallback_industries()
+            'industries' => aiquizmaker_get_fallback_industries(),
         ]);
     }
 
@@ -1714,20 +1819,21 @@ require_login();
        ACTION: GENERATE QUESTIONS
        ============================================================ */
     if ($action === 'generate') {
-        // Check configuration first
+        // Check configuration first.
         if (!$byok && (!$siteid || !$apikey)) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => get_string('not_configured', 'local_aiquizmaker')
+                'error' => get_string('not_configured', 'local_aiquizmaker'),
             ]);
         }
 
-        // Parse criteria JSON
-        $criteriajson = optional_param('criteria', '', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        // Parse criteria JSON.
+        // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        $criteriajson = optional_param('criteria', '', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
         if (empty($criteriajson)) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => get_string('error_invalid_criteria', 'local_aiquizmaker')
+                'error' => get_string('error_invalid_criteria', 'local_aiquizmaker'),
             ]);
         }
 
@@ -1735,39 +1841,50 @@ require_login();
         if (!$criteria || !is_array($criteria)) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => get_string('error_invalid_criteria', 'local_aiquizmaker')
+                'error' => get_string('error_invalid_criteria', 'local_aiquizmaker'),
             ]);
         }
 
-        // Get cmid for direct-to-quiz insertion
+        // Get cmid for direct-to-quiz insertion.
         $cmid = optional_param('cmid', 0, PARAM_INT);
-        
-        // Check if workplace context is enabled
+
+        // Check if workplace context is enabled.
         $workplacecontextenabled = optional_param('workplaceContextEnabled', '0', PARAM_ALPHANUMEXT) === '1';
-        
-        // Get workplace context parameters (only used if enabled)
+
+        // Get workplace context parameters (only used if enabled).
         $country = optional_param('country', '', PARAM_TEXT);
         $state = optional_param('state', '', PARAM_TEXT);
         $industry = optional_param('industry', '', PARAM_TEXT);
         $industrydetails = optional_param('industryDetails', '', PARAM_TEXT);
         $jobtitle = optional_param('jobTitle', '', PARAM_TEXT);
         $joblevel = optional_param('jobLevel', '', PARAM_TEXT);
-        
-        // Get education parameters
+
+        // Get education parameters.
         $educationtype = optional_param('educationType', 'vet', PARAM_ALPHA);
-        $educationlevel = substr(clean_param(optional_param('educationLevel', '', PARAM_RAW), PARAM_TEXT), 0, 100);  // pipeline-ignore: PARAM_RAW - JSON blob, json_decode()d and whitelisted immediately below.
-        $questionformatsjson = optional_param('questionFormats', '[]', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - JSON blob, json_decode()d and whitelisted immediately below.
+        // JSON blob, json_decode()d and whitelisted immediately below.
+        $educationlevel = substr(
+            clean_param(optional_param('educationLevel', '', PARAM_RAW), PARAM_TEXT), // Pipeline-ignore: PARAM_RAW see above.
+            0,
+            100
+        );
+        // JSON blob, json_decode()d and whitelisted immediately below.
+        $questionformatsjson = optional_param('questionFormats', '[]', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
         $questionformats = json_decode($questionformatsjson, true);
         if (!is_array($questionformats)) {
             $questionformats = ['short_essay', 'short_answer', 'scenario'];
         }
 
-        $moodlequestiontypesjson = optional_param('moodleQuestionTypes', '["essay"]', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - JSON blob, json_decode()d and whitelisted immediately below.
+        // JSON blob, json_decode()d and whitelisted immediately below.
+        $moodlequestiontypesjson = optional_param(
+            'moodleQuestionTypes',
+            '["essay"]',
+            PARAM_RAW // Pipeline-ignore: PARAM_RAW see above.
+        );
         $moodlequestiontypes = json_decode($moodlequestiontypesjson, true);
         if (!is_array($moodlequestiontypes) || count($moodlequestiontypes) === 0) {
             $moodlequestiontypes = ['essay'];
         }
-        // Whitelist allowed types
+        // Whitelist allowed types.
         $allowedtypes = ['essay', 'multichoice', 'truefalse', 'matching', 'gapselect', 'shortanswer'];
         $moodlequestiontypes = array_values(array_filter($moodlequestiontypes, function ($t) use ($allowedtypes) {
             return in_array($t, $allowedtypes);
@@ -1776,8 +1893,13 @@ require_login();
             $moodlequestiontypes = ['essay'];
         }
 
-        // Get self-marking question styles
-        $selfmarkingstylesjson = optional_param('selfMarkingStyles', '["scenario","knowledge_check"]', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - JSON blob, json_decode()d and whitelisted immediately below.
+        // Get self-marking question styles.
+        // JSON blob, json_decode()d and whitelisted immediately below.
+        $selfmarkingstylesjson = optional_param(
+            'selfMarkingStyles',
+            '["scenario","knowledge_check"]',
+            PARAM_RAW // Pipeline-ignore: PARAM_RAW see above.
+        );
         $selfmarkingstyles = json_decode($selfmarkingstylesjson, true);
         if (!is_array($selfmarkingstyles) || count($selfmarkingstyles) === 0) {
             $selfmarkingstyles = ['scenario', 'knowledge_check'];
@@ -1790,34 +1912,36 @@ require_login();
             $selfmarkingstyles = ['scenario', 'knowledge_check'];
         }
 
-        // Get extra AI instructions from settings
-        $extrainstructions = optional_param('extraInstructions', '', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
-        // Sanitize extra instructions (allow multiline text up to 5000 chars)
+        // Get extra AI instructions from settings.
+        // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        $extrainstructions = optional_param('extraInstructions', '', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
+        // Sanitize extra instructions (allow multiline text up to 5000 chars).
         $extrainstructions = substr(clean_param($extrainstructions, PARAM_TEXT), 0, 5000);
 
-        // Get pasted learning content (source material for AI context)
-        $pastedcontent = optional_param('pastedContent', '', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        // Get pasted learning content (source material for AI context).
+        // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        $pastedcontent = optional_param('pastedContent', '', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
         $pastedcontent = substr(clean_param($pastedcontent, PARAM_TEXT), 0, 20000);
-        
-        // Get language parameter - prefer explicit parameter, fallback to user's Moodle language
+
+        // Get language parameter - prefer explicit parameter, fallback to user's Moodle language.
         $language = optional_param('language', '', PARAM_TEXT);
         if (empty($language)) {
-            // Auto-detect from Moodle user's current language setting
+            // Auto-detect from Moodle user's current language setting.
             $language = current_language();
-            // Convert Moodle language codes to standard format (e.g., 'en_au' -> 'en-AU')
+            // Convert Moodle language codes to standard format (e.g., 'en_au' -> 'en-AU').
             $language = str_replace('_', '-', $language);
         }
 
-        // Validate workplace context fields only if enabled
+        // Validate workplace context fields only if enabled.
         if ($workplacecontextenabled) {
             if (empty($country) || empty($industry) || empty($jobtitle) || empty($joblevel)) {
                 aiquizmaker_send_response([
                     'success' => false,
-                    'error' => get_string('error_missing_fields_message', 'local_aiquizmaker')
+                    'error' => get_string('error_missing_fields_message', 'local_aiquizmaker'),
                 ]);
             }
         } else {
-            // Clear workplace context fields when disabled
+            // Clear workplace context fields when disabled.
             $country = '';
             $state = '';
             $industry = '';
@@ -1826,7 +1950,7 @@ require_login();
             $joblevel = '';
         }
 
-        // Transform criteria for API
+        // Transform criteria for API.
         $apicriteria = [];
         foreach ($criteria as $c) {
             $apicriteria[] = [
@@ -1835,7 +1959,7 @@ require_login();
             ];
         }
 
-        // Build payload
+        // Build payload.
         $payload = [
             'siteId' => $siteid,
             'apiKey' => $apikey,
@@ -1865,8 +1989,8 @@ require_login();
                 'error' => 'Connection failed',
                 'debug' => [
                     'error' => $res['error'],
-                    'httpcode' => $res['httpcode']
-                ]
+                    'httpcode' => $res['httpcode'],
+                ],
             ]);
         }
 
@@ -1889,12 +2013,12 @@ require_login();
                 'error' => 'Invalid response from API',
                 'debug' => [
                     'httpcode' => $res['httpcode'],
-                    'body_preview' => substr($res['body'], 0, 200)
-                ]
+                    'body_preview' => substr($res['body'], 0, 200),
+                ],
             ]);
         }
 
-        // Check for insufficient credits
+        // Check for insufficient credits.
         if (isset($data['ok']) && !$data['ok']) {
             if (isset($data['error']) && $data['error'] === 'INSUFFICIENT_CREDITS') {
                 aiquizmaker_send_response([
@@ -1902,21 +2026,21 @@ require_login();
                     'error' => 'INSUFFICIENT_CREDITS',
                     'credits' => isset($data['credits']) ? $data['credits'] : 0,
                     'required' => isset($data['required']) ? $data['required'] : 0,
-                    'buyUrl' => isset($data['buyUrl']) ? $data['buyUrl'] : 'https://lms-labs.com/pricing'
+                    'buyUrl' => isset($data['buyUrl']) ? $data['buyUrl'] : 'https://lms-labs.com/pricing',
                 ]);
             }
             aiquizmaker_send_response([
                 'success' => false,
                 'error' => isset($data['error']) ? $data['error'] : 'Generation failed',
-                'message' => isset($data['message']) ? $data['message'] : ''
+                'message' => isset($data['message']) ? $data['message'] : '',
             ]);
         }
 
-        // Success - process questions
+        // Success - process questions.
         if (isset($data['ok']) && $data['ok'] && isset($data['questions'])) {
             $questions = $data['questions'];
 
-            // Helper function to safely convert any value to string for format_text
+            // Helper function to safely convert any value to string for format_text.
             $tostring = function ($val) {
                 if (is_null($val)) {
                     return '';
@@ -1926,14 +2050,14 @@ require_login();
                 }
                 if (is_array($val)) {
                     // If it's an array, convert to JSON or concatenate
-                    // Check for common nested structures like {text: "..."} or {content: "..."}
+                    // Check for common nested structures like {text: "..."} or {content: "..."}.
                     if (isset($val['text'])) {
                         return is_string($val['text']) ? $val['text'] : json_encode($val['text']);
                     }
                     if (isset($val['content'])) {
                         return is_string($val['content']) ? $val['content'] : json_encode($val['content']);
                     }
-                    // Fallback: join array values or encode as JSON
+                    // Fallback: join array values or encode as JSON.
                     if (count($val) > 0 && isset($val[0]) && is_string($val[0])) {
                         return implode("\n\n", $val);
                     }
@@ -2046,13 +2170,29 @@ require_login();
                     if (isset($q['rubric'])) {
                         if (is_array($q['rubric']) && isset($q['rubric'][0])) {
                             foreach ($q['rubric'] as &$r) {
-                                $r['description'] = format_text($tostring($r['description'] ?? ''), FORMAT_PLAIN, ['trusted' => false]);
+                                $r['description'] = format_text(
+                                    $tostring($r['description'] ?? ''),
+                                    FORMAT_PLAIN,
+                                    ['trusted' => false]
+                                );
                             }
                             unset($r);
                         } else {
-                            $q['rubric']['hazard']  = format_text($tostring($q['rubric']['hazard'] ?? ''), FORMAT_PLAIN, ['trusted' => false]);
-                            $q['rubric']['example'] = format_text($tostring($q['rubric']['example'] ?? ''), FORMAT_PLAIN, ['trusted' => false]);
-                            $q['rubric']['control'] = format_text($tostring($q['rubric']['control'] ?? ''), FORMAT_PLAIN, ['trusted' => false]);
+                            $q['rubric']['hazard']  = format_text(
+                                $tostring($q['rubric']['hazard'] ?? ''),
+                                FORMAT_PLAIN,
+                                ['trusted' => false]
+                            );
+                            $q['rubric']['example'] = format_text(
+                                $tostring($q['rubric']['example'] ?? ''),
+                                FORMAT_PLAIN,
+                                ['trusted' => false]
+                            );
+                            $q['rubric']['control'] = format_text(
+                                $tostring($q['rubric']['control'] ?? ''),
+                                FORMAT_PLAIN,
+                                ['trusted' => false]
+                            );
                         }
                     }
                 }
@@ -2060,19 +2200,20 @@ require_login();
             unset($q);
 
             $moodlexml = aiquizmaker_generate_moodle_xml($questions);
-            
-            // Get quiz name if in quiz context (for display purposes only - no auto-add)
+
+            // Get quiz name if in quiz context (for display purposes only - no auto-add).
             $quizname = '';
             if ($cmid > 0) {
                 try {
-                    list($course, $cm) = get_course_and_cm_from_cmid($cmid, 'quiz');
+                    [$course, $cm] = get_course_and_cm_from_cmid($cmid, 'quiz');
                     $quizname = $cm->name;
                 } catch (\Throwable $e) {
-                    // Ignore - just won't have quiz name
+                    debugging($e->getMessage(), DEBUG_DEVELOPER);
+                    // Ignore - just won't have quiz name.
                 }
             }
 
-            // Return questions for preview - user must click "Add to Quiz" to add them
+            // Return questions for preview - user must click "Add to Quiz" to add them.
             aiquizmaker_send_response([
                 'success' => true,
                 'questions' => $questions,
@@ -2081,15 +2222,15 @@ require_login();
                 'questionsGenerated' => isset($data['questionsGenerated']) ? $data['questionsGenerated'] : count($questions),
                 'addedToQuiz' => false,
                 'quizName' => $quizname,
-                'hasQuizContext' => ($cmid > 0)
+                'hasQuizContext' => ($cmid > 0),
             ]);
         }
 
-        // Unknown response format
+        // Unknown response format.
         aiquizmaker_send_response([
             'success' => false,
             'error' => 'Unexpected response format',
-            'debug' => ['keys' => array_keys($data)]
+            'debug' => ['keys' => array_keys($data)],
         ]);
     }
 
@@ -2099,20 +2240,21 @@ require_login();
        sample answer, and grader info for each.
        ============================================================ */
     if ($action === 'generatefromquestions') {
-        // Check configuration first
+        // Check configuration first.
         if (!$byok && (!$siteid || !$apikey)) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => get_string('not_configured', 'local_aiquizmaker')
+                'error' => get_string('not_configured', 'local_aiquizmaker'),
             ]);
         }
 
-        // Parse questions JSON array (only real question lines — headings stripped by JS)
-        $questionsjson = optional_param('questions', '', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        // Parse questions JSON array (only real question lines — headings stripped by JS).
+        // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        $questionsjson = optional_param('questions', '', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
         if (empty($questionsjson)) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'No questions provided'
+                'error' => 'No questions provided',
             ]);
         }
 
@@ -2120,13 +2262,14 @@ require_login();
         if (!$rawquestions || !is_array($rawquestions) || count($rawquestions) === 0) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'Invalid questions format'
+                'error' => 'Invalid questions format',
             ]);
         }
 
         // Parse ordered layout sent by JS: [{type:'heading',text:'...'} | {type:'question'}]
         // This lets PHP reconstruct the full XML (with description cards) in the correct order.
-        $orderedlayoutjson = optional_param('orderedLayout', '', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - JSON blob, json_decode()d and whitelisted immediately below.
+        // JSON blob, json_decode()d and whitelisted immediately below.
+        $orderedlayoutjson = optional_param('orderedLayout', '', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
         $orderedlayout = [];
         if (!empty($orderedlayoutjson)) {
             $decoded = json_decode($orderedlayoutjson, true);
@@ -2137,7 +2280,7 @@ require_login();
                             'type' => 'heading',
                             'text' => substr(clean_param(isset($item['text']) ? (string)$item['text'] : '', PARAM_TEXT), 0, 500),
                         ];
-                    } elseif (isset($item['type']) && $item['type'] === 'question') {
+                    } else if (isset($item['type']) && $item['type'] === 'question') {
                         $orderedlayout[] = ['type' => 'question'];
                     }
                 }
@@ -2164,14 +2307,14 @@ require_login();
         if (empty($questions)) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'No valid questions after sanitisation'
+                'error' => 'No valid questions after sanitisation',
             ]);
         }
 
-        // Get cmid for direct-to-quiz insertion
+        // Get cmid for direct-to-quiz insertion.
         $cmid = optional_param('cmid', 0, PARAM_INT);
 
-        // Context parameters
+        // Context parameters.
         $workplacecontextenabled = optional_param('workplaceContextEnabled', '0', PARAM_ALPHANUMEXT) === '1';
         $country = optional_param('country', '', PARAM_TEXT);
         $state = optional_param('state', '', PARAM_TEXT);
@@ -2180,20 +2323,32 @@ require_login();
         $jobtitle = optional_param('jobTitle', '', PARAM_TEXT);
         $joblevel = optional_param('jobLevel', '', PARAM_TEXT);
         $educationtype = optional_param('educationType', 'vet', PARAM_ALPHA);
-        $educationlevel = substr(clean_param(optional_param('educationLevel', '', PARAM_RAW), PARAM_TEXT), 0, 100);  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
-        $extrainstructions = optional_param('extraInstructions', '', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        $educationlevel = substr(
+            clean_param(optional_param('educationLevel', '', PARAM_RAW), PARAM_TEXT), // Pipeline-ignore: PARAM_RAW see above.
+            0,
+            100
+        );
+        // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        $extrainstructions = optional_param('extraInstructions', '', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
         $extrainstructions = substr(clean_param($extrainstructions, PARAM_TEXT), 0, 5000);
-        $pastedcontent = optional_param('pastedContent', '', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        $pastedcontent = optional_param('pastedContent', '', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
         $pastedcontent = substr(clean_param($pastedcontent, PARAM_TEXT), 0, 20000);
 
-        // Language
+        // Language.
         $language = optional_param('language', '', PARAM_TEXT);
         if (empty($language)) {
             $language = str_replace('_', '-', current_language());
         }
 
-        // Moodle question types (which types to generate — e.g. essay, multichoice, truefalse, matching, shortanswer)
-        $moodlequestiontypesjson = optional_param('moodleQuestionTypes', '["essay"]', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - JSON blob, json_decode()d and whitelisted immediately below.
+        // Moodle question types (which types to generate — e.g. essay, multichoice, truefalse, matching, shortanswer).
+        // JSON blob, json_decode()d and whitelisted immediately below.
+        $moodlequestiontypesjson = optional_param(
+            'moodleQuestionTypes',
+            '["essay"]',
+            PARAM_RAW // Pipeline-ignore: PARAM_RAW see above.
+        );
         $moodlequestiontypes = json_decode($moodlequestiontypesjson, true);
         if (!is_array($moodlequestiontypes) || count($moodlequestiontypes) === 0) {
             $moodlequestiontypes = ['essay'];
@@ -2206,8 +2361,13 @@ require_login();
             $moodlequestiontypes = ['essay'];
         }
 
-        // Get self-marking question styles
-        $selfmarkingstylesjson2 = optional_param('selfMarkingStyles', '["scenario","knowledge_check"]', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - JSON blob, json_decode()d and whitelisted immediately below.
+        // Get self-marking question styles.
+        // JSON blob, json_decode()d and whitelisted immediately below.
+        $selfmarkingstylesjson2 = optional_param(
+            'selfMarkingStyles',
+            '["scenario","knowledge_check"]',
+            PARAM_RAW // Pipeline-ignore: PARAM_RAW see above.
+        );
         $selfmarkingstyles2 = json_decode($selfmarkingstylesjson2, true);
         if (!is_array($selfmarkingstyles2) || count($selfmarkingstyles2) === 0) {
             $selfmarkingstyles2 = ['scenario', 'knowledge_check'];
@@ -2220,7 +2380,7 @@ require_login();
             $selfmarkingstyles2 = ['scenario', 'knowledge_check'];
         }
 
-        // Clear workplace context if disabled
+        // Clear workplace context if disabled.
         if (!$workplacecontextenabled) {
             $country = '';
             $state = '';
@@ -2230,7 +2390,7 @@ require_login();
             $joblevel = '';
         }
 
-        // Build payload for AI server
+        // Build payload for AI server.
         $payload = [
             'siteId' => $siteid,
             'apiKey' => $apikey,
@@ -2257,7 +2417,7 @@ require_login();
             aiquizmaker_send_response([
                 'success' => false,
                 'error' => 'Connection failed',
-                'debug' => ['error' => $res['error'], 'httpcode' => $res['httpcode']]
+                'debug' => ['error' => $res['error'], 'httpcode' => $res['httpcode']],
             ]);
         }
 
@@ -2278,11 +2438,11 @@ require_login();
             aiquizmaker_send_response([
                 'success' => false,
                 'error' => 'Invalid response from API',
-                'debug' => ['httpcode' => $res['httpcode'], 'body_preview' => substr($res['body'], 0, 200)]
+                'debug' => ['httpcode' => $res['httpcode'], 'body_preview' => substr($res['body'], 0, 200)],
             ]);
         }
 
-        // Check for insufficient credits
+        // Check for insufficient credits.
         if (isset($data['ok']) && !$data['ok']) {
             if (isset($data['error']) && $data['error'] === 'INSUFFICIENT_CREDITS') {
                 aiquizmaker_send_response([
@@ -2290,45 +2450,59 @@ require_login();
                     'error' => 'INSUFFICIENT_CREDITS',
                     'credits' => isset($data['credits']) ? $data['credits'] : 0,
                     'required' => isset($data['required']) ? $data['required'] : 0,
-                    'buyUrl' => isset($data['buyUrl']) ? $data['buyUrl'] : 'https://lms-labs.com/pricing'
+                    'buyUrl' => isset($data['buyUrl']) ? $data['buyUrl'] : 'https://lms-labs.com/pricing',
                 ]);
             }
             aiquizmaker_send_response([
                 'success' => false,
                 'error' => isset($data['error']) ? $data['error'] : 'Generation failed',
-                'message' => isset($data['message']) ? $data['message'] : ''
+                'message' => isset($data['message']) ? $data['message'] : '',
             ]);
         }
 
-        // Success - process questions (reuse same sanitisation as generate action)
+        // Success - process questions (reuse same sanitisation as generate action).
         if (isset($data['ok']) && $data['ok'] && isset($data['questions'])) {
             $generatedquestions = $data['questions'];
 
             $tostring = function ($val) {
-                if (is_null($val)) return '';
-                if (is_string($val)) return $val;
+                if (is_null($val)) {
+                    return '';
+                }
+                if (is_string($val)) {
+                    return $val;
+                }
                 if (is_array($val)) {
-                    if (isset($val['text'])) return is_string($val['text']) ? $val['text'] : json_encode($val['text']);
-                    if (isset($val['content'])) return is_string($val['content']) ? $val['content'] : json_encode($val['content']);
-                    if (count($val) > 0 && isset($val[0]) && is_string($val[0])) return implode("\n\n", $val);
+                    if (isset($val['text'])) {
+                        return is_string($val['text']) ? $val['text'] : json_encode($val['text']);
+                    }
+                    if (isset($val['content'])) {
+                        return is_string($val['content']) ? $val['content'] : json_encode($val['content']);
+                    }
+                    if (count($val) > 0 && isset($val[0]) && is_string($val[0])) {
+                        return implode("\n\n", $val);
+                    }
                     return json_encode($val, JSON_PRETTY_PRINT);
                 }
                 if (is_object($val)) {
-                    if (isset($val->text)) return is_string($val->text) ? $val->text : json_encode($val->text);
-                    if (isset($val->content)) return is_string($val->content) ? $val->content : json_encode($val->content);
+                    if (isset($val->text)) {
+                        return is_string($val->text) ? $val->text : json_encode($val->text);
+                    }
+                    if (isset($val->content)) {
+                        return is_string($val->content) ? $val->content : json_encode($val->content);
+                    }
                     return json_encode($val, JSON_PRETTY_PRINT);
                 }
                 return (string)$val;
             };
 
             // Sanitise each generated question — honour the moodleQuestionType returned by the server.
-            $allowedtypes_gfq = ['essay', 'multichoice', 'truefalse', 'matching', 'gapselect', 'shortanswer', 'description'];
+            $allowedtypesgfq = ['essay', 'multichoice', 'truefalse', 'matching', 'gapselect', 'shortanswer', 'description'];
             foreach ($generatedquestions as &$q) {
-                $gfq_qtype = clean_param($q['moodleQuestionType'] ?? 'essay', PARAM_ALPHANUMEXT);
-                if (!in_array($gfq_qtype, $allowedtypes_gfq)) {
-                    $gfq_qtype = 'essay';
+                $gfqqtype = clean_param($q['moodleQuestionType'] ?? 'essay', PARAM_ALPHANUMEXT);
+                if (!in_array($gfqqtype, $allowedtypesgfq)) {
+                    $gfqqtype = 'essay';
                 }
-                $q['moodleQuestionType'] = $gfq_qtype;
+                $q['moodleQuestionType'] = $gfqqtype;
 
                 // E1-E5: clean_param(PARAM_TEXT) for self-marking types — see generate action comment for rationale.
                 $q['questionText']      = clean_param($tostring($q['questionText'] ?? ''), PARAM_TEXT);
@@ -2337,16 +2511,16 @@ require_login();
                 // fall back to the question text itself so the teacher can see what was generated.
                 // Exceptions:
                 // - truefalse: the T/F statement IS the question, not a competency criterion.
-                //   Using it as criteriaReference makes the card show a misleading duplicate.
+                // Using it as criteriaReference makes the card show a misleading duplicate.
                 // - matching: the matching questionText is a generic instruction ("Match each term…"),
-                //   not a competency criterion. The AI should now return a proper criteriaReference;
-                //   if empty, leave it blank rather than showing the instruction text.
+                // not a competency criterion. The AI should now return a proper criteriaReference;
+                // if empty, leave it blank rather than showing the instruction text.
                 // In both cases the JS hides the criteria-ref div when criteriaReference is empty.
-                if (empty($q['criteriaReference']) && $gfq_qtype !== 'truefalse' && $gfq_qtype !== 'matching') {
+                if (empty($q['criteriaReference']) && $gfqqtype !== 'truefalse' && $gfqqtype !== 'matching') {
                     $q['criteriaReference'] = $q['questionText'];
                 }
 
-                if ($gfq_qtype === 'multichoice') {
+                if ($gfqqtype === 'multichoice') {
                     $q['explanation']    = clean_param($tostring($q['explanation'] ?? ''), PARAM_TEXT);
                     $q['generalFeedback'] = clean_param($tostring($q['generalFeedback'] ?? ''), PARAM_TEXT);
                     if (isset($q['choices']) && is_array($q['choices'])) {
@@ -2357,13 +2531,13 @@ require_login();
                         }
                         unset($ch);
                     }
-                } else if ($gfq_qtype === 'truefalse') {
+                } else if ($gfqqtype === 'truefalse') {
                     $q['explanation']        = clean_param($tostring($q['explanation'] ?? ''), PARAM_TEXT);
                     $q['trueAnswerFeedback']  = clean_param($tostring($q['trueAnswerFeedback'] ?? ''), PARAM_TEXT);
                     $q['falseAnswerFeedback'] = clean_param($tostring($q['falseAnswerFeedback'] ?? ''), PARAM_TEXT);
                     $q['correctAnswer']       = !empty($q['correctAnswer']);
                     $q['totalMarks'] = 1;
-                } else if ($gfq_qtype === 'matching') {
+                } else if ($gfqqtype === 'matching') {
                     $q['explanation']    = clean_param($tostring($q['explanation'] ?? ''), PARAM_TEXT);
                     $q['generalFeedback'] = clean_param($tostring($q['generalFeedback'] ?? ''), PARAM_TEXT);
                     if (isset($q['matchPairs']) && is_array($q['matchPairs'])) {
@@ -2376,7 +2550,7 @@ require_login();
                     } else {
                         $q['totalMarks'] = 3;
                     }
-                } else if ($gfq_qtype === 'gapselect') {
+                } else if ($gfqqtype === 'gapselect') {
                     $q['generalFeedback'] = clean_param($tostring($q['generalFeedback'] ?? ''), PARAM_TEXT);
                     if (isset($q['selectOptions']) && is_array($q['selectOptions'])) {
                         foreach ($q['selectOptions'] as &$grp) {
@@ -2395,7 +2569,7 @@ require_login();
                     } else {
                         $q['totalMarks'] = 1;
                     }
-                } else if ($gfq_qtype === 'shortanswer') {
+                } else if ($gfqqtype === 'shortanswer') {
                     $q['explanation']    = clean_param($tostring($q['explanation'] ?? ''), PARAM_TEXT);
                     $q['generalFeedback'] = clean_param($tostring($q['generalFeedback'] ?? ''), PARAM_TEXT);
                     if (isset($q['acceptedAnswers']) && is_array($q['acceptedAnswers'])) {
@@ -2450,14 +2624,15 @@ require_login();
                 $moodlexml = aiquizmaker_generate_moodle_xml($generatedquestions);
             }
 
-            // Get quiz name if in quiz context
+            // Get quiz name if in quiz context.
             $quizname = '';
             if ($cmid > 0) {
                 try {
-                    list($course, $cm) = get_course_and_cm_from_cmid($cmid, 'quiz');
+                    [$course, $cm] = get_course_and_cm_from_cmid($cmid, 'quiz');
                     $quizname = $cm->name;
                 } catch (\Throwable $e) {
-                    // Ignore
+                    debugging($e->getMessage(), DEBUG_DEVELOPER);
+                    // Ignore.
                 }
             }
 
@@ -2466,17 +2641,18 @@ require_login();
                 'questions' => $generatedquestions,
                 'moodleXml' => $moodlexml,
                 'credits' => isset($data['credits']) ? $data['credits'] : null,
-                'questionsGenerated' => isset($data['questionsGenerated']) ? $data['questionsGenerated'] : count($generatedquestions),
+                'questionsGenerated' => isset($data['questionsGenerated']) ? $data['questionsGenerated']
+                    : count($generatedquestions),
                 'addedToQuiz' => false,
                 'quizName' => $quizname,
-                'hasQuizContext' => ($cmid > 0)
+                'hasQuizContext' => ($cmid > 0),
             ]);
         }
 
         aiquizmaker_send_response([
             'success' => false,
             'error' => 'Unexpected response format',
-            'debug' => ['keys' => array_keys($data)]
+            'debug' => ['keys' => array_keys($data)],
         ]);
     }
 
@@ -2485,26 +2661,27 @@ require_login();
        ============================================================ */
     if ($action === 'getcategories') {
         global $DB, $USER;
-        
+
         $categories = [];
-        
-        // Get all courses the user can access
+
+        // Get all courses the user can access.
         $courses = enrol_get_my_courses();
-        
+
         foreach ($courses as $course) {
             $coursecontext = context_course::instance($course->id);
-            
-            // Check if user can add questions in this course
+
+            // Check if user can add questions in this course.
             if (!has_capability('moodle/question:add', $coursecontext)) {
                 continue;
             }
-            
-            // Get question categories for this course context
-            $coursecats = $DB->get_records('question_categories', 
-                ['contextid' => $coursecontext->id], 
+
+            // Get question categories for this course context.
+            $coursecats = $DB->get_records(
+                'question_categories',
+                ['contextid' => $coursecontext->id],
                 'sortorder, name'
             );
-            
+
             foreach ($coursecats as $cat) {
                 $categories[] = [
                     'id' => $cat->id,
@@ -2515,12 +2692,13 @@ require_login();
                 ];
             }
         }
-        
-        // Also check system context if user has permission
+
+        // Also check system context if user has permission.
         $systemcontext = context_system::instance();
         if (has_capability('moodle/question:add', $systemcontext)) {
-            $systemcats = $DB->get_records('question_categories', 
-                ['contextid' => $systemcontext->id], 
+            $systemcats = $DB->get_records(
+                'question_categories',
+                ['contextid' => $systemcontext->id],
                 'sortorder, name'
             );
             foreach ($systemcats as $cat) {
@@ -2533,10 +2711,10 @@ require_login();
                 ];
             }
         }
-        
+
         aiquizmaker_send_response([
             'success' => true,
-            'categories' => $categories
+            'categories' => $categories,
         ]);
     }
 
@@ -2545,92 +2723,93 @@ require_login();
        ============================================================ */
     if ($action === 'createquestions') {
         global $DB, $USER;
-        
+
         $categoryid = required_param('categoryid', PARAM_INT);
-        $questionsjson = required_param('questions', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - JSON blob, json_decode()d and whitelisted immediately below.
-        
+        // JSON blob, json_decode()d and whitelisted immediately below.
+        $questionsjson = required_param('questions', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
+
         $questions = json_decode($questionsjson, true);
         if (!$questions || !is_array($questions)) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'Invalid questions data'
+                'error' => 'Invalid questions data',
             ]);
         }
-        
-        // Validate category exists
+
+        // Validate category exists.
         $category = $DB->get_record('question_categories', ['id' => $categoryid]);
         if (!$category) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'Question category not found'
+                'error' => 'Question category not found',
             ]);
         }
-        
-        // Get the context for this category and check capabilities
+
+        // Get the context for this category and check capabilities.
         $catcontext = context::instance_by_id($category->contextid);
-        
-        // Check required capabilities: add questions and use this category
+
+        // Check required capabilities: add questions and use this category.
         if (!has_capability('moodle/question:add', $catcontext)) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'You do not have permission to add questions in this context'
+                'error' => 'You do not have permission to add questions in this context',
             ]);
         }
-        
-        // For course contexts, verify user is enrolled or has proper access
+
+        // For course contexts, verify user is enrolled or has proper access.
         if ($catcontext->contextlevel == CONTEXT_COURSE) {
             $courseid = $catcontext->instanceid;
             $coursecontext = context_course::instance($courseid);
             if (!is_enrolled($coursecontext, $USER) && !has_capability('moodle/course:manageactivities', $coursecontext)) {
                 aiquizmaker_send_response([
                     'success' => false,
-                    'error' => 'You are not enrolled in this course'
+                    'error' => 'You are not enrolled in this course',
                 ]);
             }
         }
-        
+
         $createdids = [];
         $errors     = [];
         $skipped    = [];
 
-        $allowedtypes_create = ['essay', 'multichoice', 'truefalse', 'matching', 'gapselect', 'shortanswer', 'description'];
+        $allowedtypescreate = ['essay', 'multichoice', 'truefalse', 'matching', 'gapselect', 'shortanswer', 'description'];
         // N1: Separate real-question counter — descriptions don't consume a Q number.
-        $create_real_qnum = 0;
+        $createrealqnum = 0;
         foreach ($questions as $idx => $q) {
             // Whitelist question type before routing.
-            $q_type = clean_param($q['moodleQuestionType'] ?? 'essay', PARAM_ALPHANUMEXT);
-            if (!in_array($q_type, $allowedtypes_create)) {
-                $q_type = 'essay';
+            $qtypevar = clean_param($q['moodleQuestionType'] ?? 'essay', PARAM_ALPHANUMEXT);
+            if (!in_array($qtypevar, $allowedtypescreate)) {
+                $qtypevar = 'essay';
             }
-            $q['moodleQuestionType'] = $q_type;
+            $q['moodleQuestionType'] = $qtypevar;
             // N1: Description (section heading) questions are NOT numbered — their name comes
-            //     from the heading text. All other question types get Q1, Q2, Q3 ... counting
-            //     only non-description slots, so numbering is contiguous across headings.
-            if ($q_type === 'description') {
+            // from the heading text. All other question types get Q1, Q2, Q3 ... counting
+            // only non-description slots, so numbering is contiguous across headings.
+            if ($qtypevar === 'description') {
                 $q['_qnum'] = null;
             } else {
-                $create_real_qnum++;
-                $q['_qnum'] = $create_real_qnum;
+                $createrealqnum++;
+                $q['_qnum'] = $createrealqnum;
             }
             // G1: Do NOT use start_delegated_transaction() per-question — Moodle's rollback()
-            //     re-throws the exception, turning a per-question failure into a full abort.
-            //     aiquizmaker_create_question() already handles its own internal errors and
-            //     returns false on failure, which is sufficient isolation.
+            // re-throws the exception, turning a per-question failure into a full abort.
+            // aiquizmaker_create_question() already handles its own internal errors and
+            // returns false on failure, which is sufficient isolation.
             try {
                 $questionid = aiquizmaker_create_question($q, $categoryid);
                 if ($questionid) {
                     $createdids[] = $questionid;
                 } else {
                     // G2: aiquizmaker_create_question returning false means the question was skipped
-                    //     (e.g. empty choices, fewer than 2 match pairs, no accepted answers).
-                    $skipped[] = 'Question ' . ($idx + 1) . ' (' . $q_type . '): skipped — invalid or empty content';
+                    // (e.g. empty choices, fewer than 2 match pairs, no accepted answers).
+                    $skipped[] = 'Question ' . ($idx + 1) . ' (' . $qtypevar . '): skipped — invalid or empty content';
                 }
             } catch (\Throwable $e) {
                 // G3: Catch \Throwable (not just Exception) to handle PHP 7+ Error objects too.
                 $errors[] = 'Question ' . ($idx + 1) . ': ' . $e->getMessage();
             }
         }
-        
+
         if (count($createdids) > 0) {
             aiquizmaker_send_response([
                 'success' => true,
@@ -2638,14 +2817,14 @@ require_login();
                 'questionIds' => $createdids,
                 // F2: Surface skip reasons and errors to the caller.
                 'skipped' => $skipped,
-                'errors'  => $errors
+                'errors'  => $errors,
             ]);
         } else {
             aiquizmaker_send_response([
                 'success' => false,
                 'error'   => 'Failed to create any questions',
                 'skipped' => $skipped,
-                'errors'  => $errors
+                'errors'  => $errors,
             ]);
         }
     }
@@ -2663,29 +2842,29 @@ require_login();
             echo json_encode(['ok' => false, 'settings' => ['extraInstructions' => ''], 'message' => 'Plugin not configured']);
             exit;
         }
-        
+
         $url = 'https://lms-labs.com/api/aiquizmaker-settings?siteId=' .
                 urlencode($siteid) . '&apiKey=' . urlencode($apikey);
-        
+
         $res = aiquizmaker_fetch($url);
-        
+
         if (!$res['success']) {
             echo json_encode(['ok' => false, 'settings' => ['extraInstructions' => ''], 'message' => 'Connection failed']);
             exit;
         }
-        
+
         $data = json_decode($res['body'], true);
-        
+
         if (isset($data['ok']) && $data['ok']) {
             echo json_encode([
                 'ok' => true,
-                'settings' => isset($data['settings']) ? $data['settings'] : ['extraInstructions' => '']
+                'settings' => isset($data['settings']) ? $data['settings'] : ['extraInstructions' => ''],
             ]);
         } else {
             echo json_encode([
                 'ok' => false,
                 'settings' => ['extraInstructions' => ''],
-                'message' => isset($data['error']) ? $data['error'] : 'Unknown error'
+                'message' => isset($data['error']) ? $data['error'] : 'Unknown error',
             ]);
         }
         exit;
@@ -2695,10 +2874,15 @@ require_login();
        ACTION: SAVE SETTINGS (extra instructions)
        ============================================================ */
     if ($action === 'savesettings') {
-        $extraInstructions = substr(clean_param(optional_param('extraInstructions', '', PARAM_RAW), PARAM_TEXT), 0, 5000);  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
-        
+        // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        $extrainstructionsvar = substr(
+            clean_param(optional_param('extraInstructions', '', PARAM_RAW), PARAM_TEXT), // Pipeline-ignore: PARAM_RAW see above.
+            0,
+            5000
+        );
+
         if ($byok && (!$siteid || !$apikey)) {
-            set_config('byok_extrainstructions', $extraInstructions, 'local_aiquizmaker');
+            set_config('byok_extrainstructions', $extrainstructionsvar, 'local_aiquizmaker');
             echo json_encode(['ok' => true]);
             exit;
         }
@@ -2706,28 +2890,28 @@ require_login();
             echo json_encode(['ok' => false, 'message' => 'Plugin not configured']);
             exit;
         }
-        
+
         $payload = [
             'siteId' => $siteid,
             'apiKey' => $apikey,
-            'extraInstructions' => $extraInstructions
+            'extraInstructions' => $extrainstructionsvar,
         ];
-        
+
         $res = aiquizmaker_fetch('https://lms-labs.com/api/aiquizmaker-settings', true, $payload);
-        
+
         if (!$res['success']) {
             echo json_encode(['ok' => false, 'message' => 'Connection failed']);
             exit;
         }
-        
+
         $data = json_decode($res['body'], true);
-        
+
         if (isset($data['ok']) && $data['ok']) {
             echo json_encode(['ok' => true]);
         } else {
             echo json_encode([
                 'ok' => false,
-                'message' => isset($data['error']) ? $data['error'] : 'Failed to save settings'
+                'message' => isset($data['error']) ? $data['error'] : 'Failed to save settings',
             ]);
         }
         exit;
@@ -2738,47 +2922,48 @@ require_login();
        ============================================================ */
     if ($action === 'addtoquiz') {
         global $CFG, $DB;
-        
-        // Get cmid from request
+
+        // Get cmid from request.
         $cmid = optional_param('cmid', 0, PARAM_INT);
-        
-        $questions = optional_param('questions', '', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - JSON blob, json_decode()d and whitelisted immediately below.
+
+        // JSON blob, json_decode()d and whitelisted immediately below.
+        $questions = optional_param('questions', '', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
         $questions = json_decode($questions, true);
-        
+
         if (!$questions || !is_array($questions) || count($questions) === 0) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'No questions provided'
+                'error' => 'No questions provided',
             ]);
         }
-        
+
         if ($cmid <= 0) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'No quiz context'
+                'error' => 'No quiz context',
             ]);
         }
-        
+
         try {
             // H1: locallib.php was removed in Moodle 4.4 (MDL-76897). Guard with file_exists so
-            //     the require does not fatal-error on 4.4+ hosts. quiz_add_quiz_question() is still
-            //     loaded via locallib on Moodle < 4.4 and guarded with function_exists() below.
+            // the require does not fatal-error on 4.4+ hosts. quiz_add_quiz_question() is still
+            // loaded via locallib on Moodle < 4.4 and guarded with function_exists() below.
             $locallib = $CFG->dirroot . '/mod/quiz/locallib.php';
             if (file_exists($locallib)) {
                 require_once($locallib);
             }
-            
-            list($course, $cm) = get_course_and_cm_from_cmid($cmid, 'quiz');
+
+            [$course, $cm] = get_course_and_cm_from_cmid($cmid, 'quiz');
             $quiz = $DB->get_record('quiz', ['id' => $cm->instance], '*', MUST_EXIST);
             $quizname = $cm->name;
-            
+
             $modcontext = context_module::instance($cmid);
             if (!has_capability('mod/quiz:manage', $modcontext)) {
                 throw new moodle_exception('nopermissions', 'error', '', 'manage quiz');
             }
-            
+
             // H2: question_get_default_category() may not exist on all Moodle versions; guard it.
-            //     Also fall back to a direct DB lookup or category creation if the call returns nothing.
+            // Also fall back to a direct DB lookup or category creation if the call returns nothing.
             $categoryid = 0;
             if (function_exists('question_get_default_category')) {
                 $defaultcat = question_get_default_category($modcontext->id);
@@ -2806,43 +2991,43 @@ require_login();
                 $cat->stamp     = make_unique_id_code();
                 $categoryid = (int)$DB->insert_record('question_categories', $cat);
             }
-            
+
             $maxpage = $DB->get_field_sql(
                 'SELECT MAX(page) FROM {quiz_slots} WHERE quizid = ?',
                 [$quiz->id]
             );
             $page = ($maxpage !== null && $maxpage !== false) ? (int)$maxpage + 1 : 1;
-            
+
             $addedcount = 0;
-            $atq_skipped = [];
-            $atq_errors  = [];
-            $allowedtypes_atq = ['essay', 'multichoice', 'truefalse', 'matching', 'gapselect', 'shortanswer', 'description'];
+            $atqskipped = [];
+            $atqerrors  = [];
+            $allowedtypesatq = ['essay', 'multichoice', 'truefalse', 'matching', 'gapselect', 'shortanswer', 'description'];
             // N1: Separate real-question counter — descriptions don't consume a Q number.
-            $atq_real_qnum = 0;
-            foreach ($questions as $atq_idx => $q) {
+            $atqrealqnum = 0;
+            foreach ($questions as $atqidx => $q) {
                 // Whitelist question type before routing.
-                $atq_type = clean_param($q['moodleQuestionType'] ?? 'essay', PARAM_ALPHANUMEXT);
-                if (!in_array($atq_type, $allowedtypes_atq)) {
-                    $atq_type = 'essay';
+                $atqtype = clean_param($q['moodleQuestionType'] ?? 'essay', PARAM_ALPHANUMEXT);
+                if (!in_array($atqtype, $allowedtypesatq)) {
+                    $atqtype = 'essay';
                 }
-                $q['moodleQuestionType'] = $atq_type;
+                $q['moodleQuestionType'] = $atqtype;
                 // N1: Descriptions are not numbered; real questions get Q1, Q2, Q3 ...
-                if ($atq_type === 'description') {
+                if ($atqtype === 'description') {
                     $q['_qnum'] = null;
                 } else {
-                    $atq_real_qnum++;
-                    $q['_qnum'] = $atq_real_qnum;
+                    $atqrealqnum++;
+                    $q['_qnum'] = $atqrealqnum;
                 }
                 // G1: Do NOT use start_delegated_transaction() per-question — Moodle's rollback()
-                //     re-throws the exception, aborting ALL remaining questions if any single one fails.
-                //     aiquizmaker_create_question() already returns false on internal errors (safe isolation).
+                // re-throws the exception, aborting ALL remaining questions if any single one fails.
+                // aiquizmaker_create_question() already returns false on internal errors (safe isolation).
                 try {
                     $questionid = aiquizmaker_create_question($q, $categoryid);
                     if ($questionid) {
                         // H3: quiz_add_quiz_question() was removed in Moodle 4.4 (MDL-76897).
-                        //     Use it when available (Moodle < 4.4), otherwise use the direct-DB
-                        //     helper aiquizmaker_quiz_add_slot() which inserts into quiz_slots and
-                        //     question_references directly — no structure API with uncertain method names.
+                        // Use it when available (Moodle < 4.4), otherwise use the direct-DB
+                        // helper aiquizmaker_quiz_add_slot() which inserts into quiz_slots and
+                        // question_references directly — no structure API with uncertain method names.
                         if (function_exists('quiz_add_quiz_question')) {
                             quiz_add_quiz_question($questionid, $quiz, $page);
                         } else {
@@ -2852,21 +3037,23 @@ require_login();
                         $addedcount++;
                     } else {
                         // F2: Collect skip reasons for questions that fail validation.
-                        $atq_skipped[] = 'Q' . ($atq_idx + 1) . ' (' . $atq_type . '): skipped — invalid or empty content';
+                        $atqskipped[] = 'Q' . ($atqidx + 1) . ' (' . $atqtype . '): skipped — invalid or empty content';
                     }
-                } catch (\Throwable $atq_e) {
+                } catch (\Throwable $atqe) {
                     // G3: Catch \Throwable (not just Exception) to handle PHP 7+ Error objects too.
-                    $atq_errors[] = 'Q' . ($atq_idx + 1) . ': ' . $atq_e->getMessage();
+                    $atqerrors[] = 'Q' . ($atqidx + 1) . ': ' . $atqe->getMessage();
                 }
             }
-            
+
             // F5: Only run sumgrades recomputation when at least one question was actually added.
-            //     H4: Wrap in try/catch — sumgrades failure is non-critical (questions are still inserted).
-            //     Different Moodle versions use different APIs; fall through all known variants.
+            // H4: Wrap in try/catch — sumgrades failure is non-critical (questions are still inserted).
+            // Different Moodle versions use different APIs; fall through all known variants.
             if ($addedcount > 0) {
                 try {
-                    if (class_exists('\mod_quiz\quiz_settings') &&
-                        method_exists('\mod_quiz\quiz_settings', 'create')) {
+                    if (
+                        class_exists('\mod_quiz\quiz_settings') &&
+                        method_exists('\mod_quiz\quiz_settings', 'create')
+                    ) {
                         $quizobj = \mod_quiz\quiz_settings::create($quiz->id);
                         if (method_exists($quizobj, 'get_grade_calculator')) {
                             $quizobj->get_grade_calculator()->recompute_quiz_sumgrades();
@@ -2876,24 +3063,24 @@ require_login();
                     } else if (function_exists('quiz_update_sumgrades')) {
                         quiz_update_sumgrades($quiz);
                     }
-                } catch (\Throwable $sg_e) {
+                } catch (\Throwable $sge) {
                     // Non-fatal — questions are inserted; sumgrades can be recalculated by Moodle cron.
-                    $atq_errors[] = 'sumgrades (non-fatal): ' . $sg_e->getMessage();
+                    $atqerrors[] = 'sumgrades (non-fatal): ' . $sge->getMessage();
                 }
             }
-            
+
             aiquizmaker_send_response([
                 'success' => true,
                 'added'   => $addedcount,
                 'quizName' => $quizname,
                 // F2: Surface skip reasons and errors so the JS UI can inform the user.
-                'skipped' => $atq_skipped,
-                'errors'  => $atq_errors,
+                'skipped' => $atqskipped,
+                'errors'  => $atqerrors,
             ]);
         } catch (\Throwable $e) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'Failed to add to quiz: ' . $e->getMessage()
+                'error' => 'Failed to add to quiz: ' . $e->getMessage(),
             ]);
         }
     }
@@ -2902,20 +3089,21 @@ require_login();
        ACTION: REGENERATE SINGLE QUESTION
        ============================================================ */
     if ($action === 'extractcriteria') {
-        $pastedcontent = optional_param('pastedContent', '', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        $pastedcontent = optional_param('pastedContent', '', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
         $pastedcontent = substr(clean_param($pastedcontent, PARAM_TEXT), 0, 20000);
 
         if (empty(trim($pastedcontent))) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'No content provided'
+                'error' => 'No content provided',
             ]);
         }
 
         if (!$byok && (!$siteid || !$apikey)) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => get_string('error_missing_config', 'local_aiquizmaker')
+                'error' => get_string('error_missing_config', 'local_aiquizmaker'),
             ]);
         }
 
@@ -2933,7 +3121,7 @@ require_login();
         if (!$res['success']) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'Connection failed'
+                'error' => 'Connection failed',
             ]);
         }
 
@@ -2953,35 +3141,36 @@ require_login();
         if (!$data || !isset($data['ok']) || !$data['ok'] || !isset($data['criteria'])) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => isset($data['error']) ? $data['error'] : 'No criteria returned'
+                'error' => isset($data['error']) ? $data['error'] : 'No criteria returned',
             ]);
         }
 
         aiquizmaker_send_response([
             'success' => true,
-            'criteria' => $data['criteria']
+            'criteria' => $data['criteria'],
         ]);
     }
 
     if ($action === 'regenerate') {
-        $criterionText = optional_param('criterionText', '', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
-        $criterionText = substr(clean_param($criterionText, PARAM_TEXT), 0, 2000);
-        
-        if (empty($criterionText)) {
+        // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        $criteriontext = optional_param('criterionText', '', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
+        $criteriontext = substr(clean_param($criteriontext, PARAM_TEXT), 0, 2000);
+
+        if (empty($criteriontext)) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'No criterion text provided'
+                'error' => 'No criterion text provided',
             ]);
         }
-        
+
         if (!$byok && (!$siteid || !$apikey)) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => get_string('error_missing_config', 'local_aiquizmaker')
+                'error' => get_string('error_missing_config', 'local_aiquizmaker'),
             ]);
         }
-        
-        // Get other context params
+
+        // Get other context params.
         $country = optional_param('country', '', PARAM_TEXT);
         $state = optional_param('state', '', PARAM_TEXT);
         $industry = optional_param('industry', '', PARAM_TEXT);
@@ -2989,13 +3178,25 @@ require_login();
         $jobtitle = optional_param('jobTitle', '', PARAM_TEXT);
         $joblevel = optional_param('jobLevel', '', PARAM_TEXT);
         $educationtype = optional_param('educationType', 'vet', PARAM_ALPHA);
-        $educationlevel = substr(clean_param(optional_param('educationLevel', '', PARAM_RAW), PARAM_TEXT), 0, 100);  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        $educationlevel = substr(
+            clean_param(optional_param('educationLevel', '', PARAM_RAW), PARAM_TEXT), // Pipeline-ignore: PARAM_RAW see above.
+            0,
+            100
+        );
         $questionformats = optional_param_array('questionFormats', ['short_essay', 'short_answer', 'scenario'], PARAM_ALPHA);
-        $extrainstructions = optional_param('extraInstructions', '', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+        $extrainstructions = optional_param('extraInstructions', '', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
         $extrainstructions = substr(clean_param($extrainstructions, PARAM_TEXT), 0, 5000);
-        $pastedcontent = optional_param('pastedContent', '', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - JSON blob, json_decode()d and whitelisted immediately below.
+        // JSON blob, json_decode()d and whitelisted immediately below.
+        $pastedcontent = optional_param('pastedContent', '', PARAM_RAW); // Pipeline-ignore: PARAM_RAW see above.
         $pastedcontent = substr(clean_param($pastedcontent, PARAM_TEXT), 0, 20000);
-        $moodlequestiontypesjson = optional_param('moodleQuestionTypes', '["essay"]', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - JSON blob, json_decode()d and whitelisted immediately below.
+        // JSON blob, json_decode()d and whitelisted immediately below.
+        $moodlequestiontypesjson = optional_param(
+            'moodleQuestionTypes',
+            '["essay"]',
+            PARAM_RAW // Pipeline-ignore: PARAM_RAW see above.
+        );
         $moodlequestiontypes = json_decode($moodlequestiontypesjson, true);
         if (!is_array($moodlequestiontypes) || count($moodlequestiontypes) === 0) {
             $moodlequestiontypes = ['essay'];
@@ -3008,8 +3209,13 @@ require_login();
             $moodlequestiontypes = ['essay'];
         }
 
-        // Get self-marking question styles
-        $selfmarkingstylesjson3 = optional_param('selfMarkingStyles', '["scenario","knowledge_check"]', PARAM_RAW);  // pipeline-ignore: PARAM_RAW - JSON blob, json_decode()d and whitelisted immediately below.
+        // Get self-marking question styles.
+        // JSON blob, json_decode()d and whitelisted immediately below.
+        $selfmarkingstylesjson3 = optional_param(
+            'selfMarkingStyles',
+            '["scenario","knowledge_check"]',
+            PARAM_RAW // Pipeline-ignore: PARAM_RAW see above.
+        );
         $selfmarkingstyles3 = json_decode($selfmarkingstylesjson3, true);
         if (!is_array($selfmarkingstyles3) || count($selfmarkingstyles3) === 0) {
             $selfmarkingstyles3 = ['scenario', 'knowledge_check'];
@@ -3042,7 +3248,7 @@ require_login();
         $payload = [
             'siteId' => $siteid,
             'apiKey' => $apikey,
-            'criteria' => [['text' => $criterionText, 'questionsCount' => 1]],
+            'criteria' => [['text' => $criteriontext, 'questionsCount' => 1]],
             'country' => $country,
             'state' => $state,
             'industry' => $industry,
@@ -3057,19 +3263,27 @@ require_login();
             'extraInstructions' => $extrainstructions,
             'pastedContent' => $pastedcontent,
             'language' => $language,
-            'previousQuestionText' => substr(clean_param(optional_param('previousQuestionText', '', PARAM_RAW), PARAM_TEXT), 0, 2000),  // pipeline-ignore: PARAM_RAW - free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+            // Free text, clean_param(PARAM_TEXT) applied and length-capped immediately.
+            'previousQuestionText' => substr(
+                clean_param(
+                    optional_param('previousQuestionText', '', PARAM_RAW), // Pipeline-ignore: PARAM_RAW see above.
+                    PARAM_TEXT
+                ),
+                0,
+                2000
+            ),
             'workplaceContextEnabled' => $workplacecontextenabled,
         ];
-        
+
         $res = aiquizmaker_fetch('https://lms-labs.com/api/generate-essays', true, $payload);
-        
+
         if (!$res['success']) {
             aiquizmaker_send_response([
                 'success' => false,
-                'error' => 'Connection failed'
+                'error' => 'Connection failed',
             ]);
         }
-        
+
         $data = json_decode($res['body'], true);
         // Client Portal (when installed) bills the client: the service's figure, else 1 credit per question.
         if (!$byok && method_exists('\\local_clientportal\\api', 'record_lmslabs_call')) {
@@ -3082,24 +3296,24 @@ require_login();
                 'Essay questions'
             );
         }
-        
+
         if (!$data || !isset($data['ok']) || !$data['ok'] || !isset($data['questions']) || count($data['questions']) === 0) {
             aiquizmaker_send_response([
                 'success' => false,
                 'error' => isset($data['error']) ? $data['error'] : 'Generation failed',
-                'message' => isset($data['message']) ? $data['message'] : ''
+                'message' => isset($data['message']) ? $data['message'] : '',
             ]);
         }
-        
+
         $question = $data['questions'][0];
 
         // Whitelist moodleQuestionType.
-        $allowedtypes_regen = ['essay', 'multichoice', 'truefalse', 'matching', 'gapselect', 'shortanswer'];
-        $regen_qtype = clean_param($question['moodleQuestionType'] ?? 'essay', PARAM_ALPHANUMEXT);
-        if (!in_array($regen_qtype, $allowedtypes_regen)) {
-            $regen_qtype = 'essay';
+        $allowedtypesregen = ['essay', 'multichoice', 'truefalse', 'matching', 'gapselect', 'shortanswer'];
+        $regenqtype = clean_param($question['moodleQuestionType'] ?? 'essay', PARAM_ALPHANUMEXT);
+        if (!in_array($regenqtype, $allowedtypesregen)) {
+            $regenqtype = 'essay';
         }
-        $question['moodleQuestionType'] = $regen_qtype;
+        $question['moodleQuestionType'] = $regenqtype;
 
         // E1-E7: clean_param(PARAM_TEXT) for self-marking types — prevents double-encoding when the
         // regenerated question is later submitted to addtoquiz/createquestions DB creators.
@@ -3107,7 +3321,7 @@ require_login();
         $question['criteriaReference'] = clean_param($question['criteriaReference'] ?? '', PARAM_TEXT);
 
         // Sanitise type-specific fields.
-        if ($regen_qtype === 'multichoice') {
+        if ($regenqtype === 'multichoice') {
             $question['explanation']    = clean_param($question['explanation'] ?? '', PARAM_TEXT);
             $question['generalFeedback'] = clean_param($question['generalFeedback'] ?? '', PARAM_TEXT);
             if (isset($question['choices']) && is_array($question['choices'])) {
@@ -3118,12 +3332,12 @@ require_login();
                 }
                 unset($ch);
             }
-        } else if ($regen_qtype === 'truefalse') {
+        } else if ($regenqtype === 'truefalse') {
             $question['explanation']        = clean_param($question['explanation'] ?? '', PARAM_TEXT);
             $question['trueAnswerFeedback']  = clean_param($question['trueAnswerFeedback'] ?? '', PARAM_TEXT);
             $question['falseAnswerFeedback'] = clean_param($question['falseAnswerFeedback'] ?? '', PARAM_TEXT);
             $question['correctAnswer']       = !empty($question['correctAnswer']);
-        } else if ($regen_qtype === 'matching') {
+        } else if ($regenqtype === 'matching') {
             $question['explanation']    = clean_param($question['explanation'] ?? '', PARAM_TEXT);
             $question['generalFeedback'] = clean_param($question['generalFeedback'] ?? '', PARAM_TEXT);
             if (isset($question['matchPairs']) && is_array($question['matchPairs'])) {
@@ -3133,7 +3347,7 @@ require_login();
                 }
                 unset($pair);
             }
-        } else if ($regen_qtype === 'gapselect') {
+        } else if ($regenqtype === 'gapselect') {
             $question['generalFeedback'] = clean_param($question['generalFeedback'] ?? '', PARAM_TEXT);
             if (isset($question['selectOptions']) && is_array($question['selectOptions'])) {
                 foreach ($question['selectOptions'] as &$grp) {
@@ -3149,7 +3363,7 @@ require_login();
                 // BUG-QM-GAPSELECT-DUPES (v3.16.79): Per-blank deduplication for the regenerate path.
                 $question['selectOptions'] = aiquizmaker_dedupe_gapselect_all($question['selectOptions']);
             }
-        } else if ($regen_qtype === 'shortanswer') {
+        } else if ($regenqtype === 'shortanswer') {
             $question['explanation']    = clean_param($question['explanation'] ?? '', PARAM_TEXT);
             $question['generalFeedback'] = clean_param($question['generalFeedback'] ?? '', PARAM_TEXT);
             if (isset($question['acceptedAnswers']) && is_array($question['acceptedAnswers'])) {
@@ -3180,7 +3394,7 @@ require_login();
 
         aiquizmaker_send_response([
             'success' => true,
-            'question' => $question
+            'question' => $question,
         ]);
     }
 
@@ -3189,9 +3403,8 @@ require_login();
        ============================================================ */
     aiquizmaker_send_response([
         'success' => false,
-        'error' => get_string('error_unknown_action', 'local_aiquizmaker') . ': ' . s($action)
+        'error' => get_string('error_unknown_action', 'local_aiquizmaker') . ': ' . s($action),
     ]);
-
 } catch (Exception $e) {
     // Catch ALL exceptions including Moodle bootstrap errors.
     echo json_encode([

@@ -29,23 +29,23 @@ require_once(__DIR__ . '/../../config.php');
 require_login();
 require_capability('local/aiquizmaker:use', context_system::instance());
 
-// Get cmid if coming from a quiz edit page
+// Get cmid if coming from a quiz edit page.
 $cmid = optional_param('cmid', 0, PARAM_INT);
 $quizname = '';
 $courseid = 0;
 
-// Always set system context first - this is the plugin's native context
+// Always set system context first - this is the plugin's native context.
 $PAGE->set_context(context_system::instance());
 
-// If we have a cmid, get the quiz details (but don't change page context)
+// If we have a cmid, get the quiz details (but don't change page context).
 if ($cmid) {
     try {
-        list($course, $cm) = get_course_and_cm_from_cmid($cmid, 'quiz');
+        [$course, $cm] = get_course_and_cm_from_cmid($cmid, 'quiz');
         $quizname = $cm->name;
         $courseid = $course->id;
-        // Note: We keep system context for the page, but will check module capability in ajax.php
+        // Note: We keep system context for the page, but will check module capability in ajax.php.
     } catch (Exception $e) {
-        // If invalid cmid, just ignore it
+        // If invalid cmid, just ignore it.
         $cmid = 0;
     }
 }
@@ -77,11 +77,11 @@ $PAGE->set_heading(get_string('pluginname', 'local_aiquizmaker'));
 
 $PAGE->requires->css(new moodle_url('/local/aiquizmaker/styles.css'));
 
-// Get user's current Moodle language for multilingual AI output
+// Get user's current Moodle language for multilingual AI output.
 $userlang = current_language();
-$userlang = str_replace('_', '-', $userlang); // Convert 'en_au' -> 'en-AU'
+$userlang = str_replace('_', '-', $userlang); // Convert 'en_au' -> 'en-AU'.
 
-// CRITICAL: Wrap config in extra array so Moodle passes as single object, not separate args
+// CRITICAL: Wrap config in extra array so Moodle passes as single object, not separate args.
 $PAGE->requires->js_call_amd('local_aiquizmaker/aiquizmaker', 'init', [[
     'sesskey' => sesskey(),
     'ajaxurl' => (new moodle_url('/local/aiquizmaker/ajax.php'))->out(false),
@@ -94,13 +94,13 @@ $PAGE->requires->js_call_amd('local_aiquizmaker/aiquizmaker', 'init', [[
 
 echo $OUTPUT->header();
 
-// Explicitly include aiconfig lib.php if available
+// Explicitly include aiconfig lib.php if available.
 $aiconfiglib = $CFG->dirroot . '/local/aiconfig/lib.php';
 if (file_exists($aiconfiglib)) {
     require_once($aiconfiglib);
 }
 
-// Priority 1: Central Config (recommended for multi-plugin setups)
+// Priority 1: Central Config (recommended for multi-plugin setups).
 $siteid = '';
 $apikey = '';
 if (function_exists('local_aiconfig_get_siteid')) {
@@ -110,7 +110,7 @@ if (function_exists('local_aiconfig_get_apikey')) {
     $apikey = local_aiconfig_get_apikey();
 }
 
-// Priority 2: Plugin settings as fallback
+// Priority 2: Plugin settings as fallback.
 if (empty($siteid)) {
     $siteid = get_config('local_aiquizmaker', 'siteid');
 }
@@ -124,7 +124,11 @@ echo html_writer::start_div('aiquizmaker-container', ['id' => 'aiquizmaker-root'
 echo html_writer::start_div('aiquizmaker-header');
 echo html_writer::start_div('aiquizmaker-brand');
 echo html_writer::start_div('aiquizmaker-logo');
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2' .
+    ' 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line' .
+    ' x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9"' .
+    ' x2="8" y2="9"/></svg>';
 echo html_writer::end_div();
 
 echo html_writer::start_div('');
@@ -149,7 +153,9 @@ if ($byok) {
 }
 echo html_writer::start_div('aiquizmaker-credits', ['id' => 'aiquizmaker-credits-badge'] + ($byok ? ['hidden' => 'hidden'] : []));
 echo html_writer::start_div('aiquizmaker-credits-icon');
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0' .
+    ' 4H8"/><path d="M12 18V6"/></svg>';
 echo html_writer::end_div();
 
 echo html_writer::start_div('');
@@ -160,19 +166,29 @@ echo html_writer::end_div(); // End credits.
 echo html_writer::end_div(); // End credits wrapper.
 echo html_writer::end_div(); // End header.
 
-// Quiz target indicator - show when coming from a quiz
+// Quiz target indicator - show when coming from a quiz.
 if ($cmid && $quizname) {
     $clearurl = (new moodle_url('/local/aiquizmaker/index.php'))->out(false);
-    echo html_writer::start_div('aiquizmaker-alert aiquizmaker-alert-success aiquizmaker-quiz-target', ['style' => 'position:relative;']);
-    echo '<svg class="aiquizmaker-alert-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
+    echo html_writer::start_div(
+        'aiquizmaker-alert aiquizmaker-alert-success aiquizmaker-quiz-target',
+        ['style' => 'position:relative;']
+    );
+    echo '<svg class="aiquizmaker-alert-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"' .
+        ' fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1' .
+        ' 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
     echo html_writer::start_div('aiquizmaker-alert-content');
     echo html_writer::tag('p', get_string('quiz_target_title', 'local_aiquizmaker'), ['class' => 'aiquizmaker-alert-title']);
-    echo html_writer::tag('p', get_string('quiz_target_message', 'local_aiquizmaker', format_string($quizname)), ['class' => 'aiquizmaker-alert-message']);
+    echo html_writer::tag(
+        'p',
+        get_string('quiz_target_message', 'local_aiquizmaker', format_string($quizname)),
+        ['class' => 'aiquizmaker-alert-message']
+    );
     echo html_writer::end_div();
     echo html_writer::tag('a', '&times;', [
         'href' => $clearurl,
         'title' => 'Clear quiz context',
-        'style' => 'position:absolute;top:8px;right:12px;font-size:1.3rem;line-height:1;color:inherit;opacity:0.6;text-decoration:none;',
+        'style' => 'position:absolute;top:8px;right:12px;font-size:1.3rem;line-height:1;' .
+            'color:inherit;opacity:0.6;text-decoration:none;',
         'aria-label' => 'Clear quiz context',
     ]);
     echo html_writer::end_div();
@@ -181,7 +197,9 @@ if ($cmid && $quizname) {
 // Configuration warning.
 if (!$byok && (empty($siteid) || empty($apikey))) {
     echo html_writer::start_div('aiquizmaker-alert aiquizmaker-alert-warning');
-    echo '<svg class="aiquizmaker-alert-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
+    echo '<svg class="aiquizmaker-alert-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"' .
+        ' fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line' .
+        ' x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>';
     echo html_writer::start_div('aiquizmaker-alert-content');
     echo html_writer::tag('p', get_string('not_configured', 'local_aiquizmaker'), ['class' => 'aiquizmaker-alert-title']);
     echo html_writer::tag('p', get_string('configure_message', 'local_aiquizmaker'), ['class' => 'aiquizmaker-alert-message']);
@@ -203,7 +221,10 @@ echo html_writer::start_tag('button', [
     'class' => 'aiquizmaker-mode-tab aiquizmaker-mode-tab-active',
     'data-mode' => 'criteria',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21"' .
+    ' y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line' .
+    ' x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>';
 echo get_string('mode_tab_criteria', 'local_aiquizmaker');
 echo html_writer::end_tag('button');
 echo html_writer::start_tag('button', [
@@ -212,7 +233,9 @@ echo html_writer::start_tag('button', [
     'class' => 'aiquizmaker-mode-tab',
     'data-mode' => 'ownquestions',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1' .
+    ' 1-4L16.5 3.5z"/></svg>';
 echo get_string('mode_tab_ownquestions', 'local_aiquizmaker');
 echo html_writer::end_tag('button');
 echo html_writer::end_div();
@@ -235,7 +258,9 @@ echo html_writer::start_tag('button', [
     'id' => 'extract-criteria-btn',
     'class' => 'aiquizmaker-btn aiquizmaker-btn-primary',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7' .
+    ' 14.14 2 9.27l6.91-1.01L12 2z"/></svg>';
 echo '<span class="extract-criteria-btn-label">' . get_string('extract_criteria_btn', 'local_aiquizmaker') . '</span>';
 echo html_writer::end_tag('button');
 echo html_writer::start_tag('button', [
@@ -243,7 +268,9 @@ echo html_writer::start_tag('button', [
     'id' => 'clear-content-btn',
     'class' => 'aiquizmaker-btn aiquizmaker-btn-ghost',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10' .
+    ' 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>';
 echo get_string('content_clear', 'local_aiquizmaker');
 echo html_writer::end_tag('button');
 echo html_writer::end_div();
@@ -268,7 +295,9 @@ echo html_writer::start_tag('button', [
     'id' => 'bulk-add-btn',
     'class' => 'aiquizmaker-btn aiquizmaker-btn-secondary',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8' .
+    ' 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>';
 echo get_string('bulk_add_button', 'local_aiquizmaker');
 echo html_writer::end_tag('button');
 echo html_writer::end_div();
@@ -295,7 +324,9 @@ echo html_writer::start_tag('button', [
     'id' => 'apply-all-btn',
     'class' => 'aiquizmaker-btn aiquizmaker-btn-secondary',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1' .
+    ' 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>';
 echo get_string('apply_to_all_button', 'local_aiquizmaker');
 echo html_writer::end_tag('button');
 echo html_writer::end_div();
@@ -329,7 +360,9 @@ echo html_writer::start_tag('button', [
     'class' => 'aiquizmaker-btn-icon aiquizmaker-remove-criteria',
     'style' => 'visibility: hidden;',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18"' .
+    ' y2="18"/></svg>';
 echo html_writer::end_tag('button');
 echo html_writer::end_div(); // End criteria row.
 echo html_writer::end_div(); // End criteria container.
@@ -340,7 +373,9 @@ echo html_writer::start_tag('button', [
     'id' => 'add-criteria-btn',
     'class' => 'aiquizmaker-btn aiquizmaker-btn-secondary',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19"' .
+    ' y2="12"/></svg>';
 echo get_string('add_criteria', 'local_aiquizmaker');
 echo html_writer::end_tag('button');
 echo html_writer::end_div(); // End criteria section.
@@ -354,19 +389,37 @@ echo html_writer::tag('p', get_string('section_ownquestions_help', 'local_aiquiz
 echo html_writer::start_div('aiquizmaker-prompt-helper', ['id' => 'prompt-helper-container']);
 
 // Toggle header.
-echo html_writer::start_div('aiquizmaker-prompt-helper-header', ['id' => 'prompt-helper-toggle', 'role' => 'button', 'tabindex' => '0', 'aria-expanded' => 'false']);
-echo '<svg class="aiquizmaker-prompt-helper-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11v6"/><path d="M9 14l3-3 3 3"/></svg>';
-echo html_writer::tag('span', get_string('chatgpt_helper_title', 'local_aiquizmaker'), ['class' => 'aiquizmaker-prompt-helper-title']);
-echo '<svg class="aiquizmaker-prompt-helper-chevron" id="prompt-helper-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>';
-echo html_writer::end_div(); // end toggle header
+echo html_writer::start_div(
+    'aiquizmaker-prompt-helper-header',
+    ['id' => 'prompt-helper-toggle', 'role' => 'button', 'tabindex' => '0', 'aria-expanded' => 'false']
+);
+echo '<svg class="aiquizmaker-prompt-helper-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"' .
+    ' fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"' .
+    ' stroke-linejoin="round"><path d="M12 8V4H8"/><rect x="8" y="2" width="8" height="4"' .
+    ' rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1' .
+    ' 2-2h2"/><path d="M12 11v6"/><path d="M9 14l3-3 3 3"/></svg>';
+echo html_writer::tag('span', get_string('chatgpt_helper_title', 'local_aiquizmaker'), ['class' =>
+    'aiquizmaker-prompt-helper-title']);
+echo '<svg class="aiquizmaker-prompt-helper-chevron" id="prompt-helper-chevron"' .
+    ' xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>';
+echo html_writer::end_div(); // End toggle header.
 
 // Collapsible body.
 echo html_writer::start_div('aiquizmaker-prompt-helper-body', ['id' => 'prompt-helper-body', 'style' => 'display:none;']);
-echo html_writer::tag('p', get_string('chatgpt_helper_help', 'local_aiquizmaker'), ['class' => 'aiquizmaker-sublabel', 'style' => 'margin-bottom:12px;']);
+echo html_writer::tag(
+    'p',
+    get_string('chatgpt_helper_help', 'local_aiquizmaker'),
+    ['class' => 'aiquizmaker-sublabel', 'style' => 'margin-bottom:12px;']
+);
 
 // Row 1: Topic.
 echo html_writer::start_div('aiquizmaker-field', ['style' => 'margin-bottom:10px;']);
-echo html_writer::tag('label', get_string('chatgpt_topic_label', 'local_aiquizmaker'), ['class' => 'aiquizmaker-label', 'for' => 'prompt-helper-topic']);
+echo html_writer::tag(
+    'label',
+    get_string('chatgpt_topic_label', 'local_aiquizmaker'),
+    ['class' => 'aiquizmaker-label', 'for' => 'prompt-helper-topic']
+);
 echo html_writer::empty_tag('input', [
     'type' => 'text',
     'id' => 'prompt-helper-topic',
@@ -380,16 +433,28 @@ echo html_writer::end_div();
 echo html_writer::start_div('aiquizmaker-grid aiquizmaker-grid-2', ['style' => 'margin-bottom:10px;']);
 
 echo html_writer::start_div('aiquizmaker-field');
-echo html_writer::tag('label', get_string('chatgpt_count_label', 'local_aiquizmaker'), ['class' => 'aiquizmaker-label', 'for' => 'prompt-helper-count']);
+echo html_writer::tag(
+    'label',
+    get_string('chatgpt_count_label', 'local_aiquizmaker'),
+    ['class' => 'aiquizmaker-label', 'for' => 'prompt-helper-count']
+);
 $countopts = '';
 for ($n = 1; $n <= 50; $n++) {
     $countopts .= html_writer::tag('option', $n, ['value' => $n, 'selected' => ($n === 10 ? 'selected' : null)]);
 }
-echo html_writer::tag('select', $countopts, ['id' => 'prompt-helper-count', 'class' => 'aiquizmaker-select', 'name' => 'prompt_helper_count']);
+echo html_writer::tag(
+    'select',
+    $countopts,
+    ['id' => 'prompt-helper-count', 'class' => 'aiquizmaker-select', 'name' => 'prompt_helper_count']
+);
 echo html_writer::end_div();
 
 echo html_writer::start_div('aiquizmaker-field');
-echo html_writer::tag('label', get_string('chatgpt_level_label', 'local_aiquizmaker'), ['class' => 'aiquizmaker-label', 'for' => 'prompt-helper-level']);
+echo html_writer::tag(
+    'label',
+    get_string('chatgpt_level_label', 'local_aiquizmaker'),
+    ['class' => 'aiquizmaker-label', 'for' => 'prompt-helper-level']
+);
 $levels = [
     '' => 'Any / Not specified',
     'Certificate II' => 'Certificate II',
@@ -406,33 +471,54 @@ $levelopts = '';
 foreach ($levels as $val => $label) {
     $levelopts .= html_writer::tag('option', $label, ['value' => $val]);
 }
-echo html_writer::tag('select', $levelopts, ['id' => 'prompt-helper-level', 'class' => 'aiquizmaker-select', 'name' => 'prompt_helper_level']);
+echo html_writer::tag(
+    'select',
+    $levelopts,
+    ['id' => 'prompt-helper-level', 'class' => 'aiquizmaker-select', 'name' => 'prompt_helper_level']
+);
 echo html_writer::end_div();
 
-echo html_writer::end_div(); // end grid
+echo html_writer::end_div(); // End grid.
 
 // Row 3: Checkboxes.
 echo html_writer::start_div(null, ['style' => 'margin-bottom:14px;']);
-echo html_writer::start_tag('label', ['class' => 'aiquizmaker-checkbox-label', 'style' => 'display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;cursor:pointer;']);
-echo html_writer::empty_tag('input', ['type' => 'checkbox', 'id' => 'prompt-helper-modelresponses', 'checked' => 'checked', 'style' => 'margin-top:3px;flex-shrink:0;']);
-echo html_writer::tag('span', get_string('chatgpt_modelresponses_label', 'local_aiquizmaker'), ['class' => 'aiquizmaker-label', 'style' => 'margin:0;']);
+echo html_writer::start_tag('label', ['class' => 'aiquizmaker-checkbox-label', 'style' =>
+    'display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;cursor:pointer;']);
+echo html_writer::empty_tag('input', ['type' => 'checkbox', 'id' => 'prompt-helper-modelresponses', 'checked' => 'checked',
+    'style' =>
+    'margin-top:3px;flex-shrink:0;']);
+echo html_writer::tag(
+    'span',
+    get_string('chatgpt_modelresponses_label', 'local_aiquizmaker'),
+    ['class' => 'aiquizmaker-label', 'style' => 'margin:0;']
+);
 echo html_writer::end_tag('label');
 
-echo html_writer::start_tag('label', ['class' => 'aiquizmaker-checkbox-label', 'style' => 'display:flex;align-items:center;gap:8px;cursor:pointer;']);
+echo html_writer::start_tag('label', ['class' => 'aiquizmaker-checkbox-label', 'style' =>
+    'display:flex;align-items:center;gap:8px;cursor:pointer;']);
 echo html_writer::empty_tag('input', ['type' => 'checkbox', 'id' => 'prompt-helper-headings', 'style' => 'flex-shrink:0;']);
-echo html_writer::tag('span', get_string('chatgpt_headings_label', 'local_aiquizmaker'), ['class' => 'aiquizmaker-label', 'style' => 'margin:0;']);
+echo html_writer::tag(
+    'span',
+    get_string('chatgpt_headings_label', 'local_aiquizmaker'),
+    ['class' => 'aiquizmaker-label', 'style' => 'margin:0;']
+);
 echo html_writer::end_tag('label');
 echo html_writer::end_div();
 
 // Question types notice.
-echo html_writer::tag('p',
+echo html_writer::tag(
+    'p',
     get_string('chatgpt_qtypes_note', 'local_aiquizmaker'),
     ['class' => 'aiquizmaker-sublabel', 'id' => 'prompt-helper-qtypes-note',
-     'style' => 'margin-bottom:12px;background:var(--aiquizmaker-muted,#f0f4ff);border-radius:6px;padding:8px 10px;font-size:0.85em;']);
+    'style' => 'margin-bottom:12px;background:var(--aiquizmaker-muted,#f0f4ff);border-radius:6px;padding:8px' .
+        ' 10px;font-size:0.85em;']
+);
 
 // Generate button.
-echo html_writer::start_tag('button', ['type' => 'button', 'id' => 'prompt-helper-generate-btn', 'class' => 'aiquizmaker-btn aiquizmaker-btn-secondary', 'style' => 'margin-bottom:14px;']);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
+echo html_writer::start_tag('button', ['type' => 'button', 'id' => 'prompt-helper-generate-btn', 'class' =>
+    'aiquizmaker-btn aiquizmaker-btn-secondary', 'style' => 'margin-bottom:14px;']);
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
 echo get_string('chatgpt_generate_btn', 'local_aiquizmaker');
 echo html_writer::end_tag('button');
 
@@ -446,18 +532,23 @@ echo html_writer::tag('textarea', '', [
     'style' => 'font-family:monospace;font-size:0.85em;background:var(--aiquizmaker-muted,#f8f9fa);resize:vertical;',
 ]);
 echo html_writer::start_div(null, ['style' => 'display:flex;gap:8px;margin-top:8px;align-items:center;']);
-echo html_writer::start_tag('button', ['type' => 'button', 'id' => 'prompt-helper-copy-btn', 'class' => 'aiquizmaker-btn aiquizmaker-btn-primary']);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+echo html_writer::start_tag('button', ['type' => 'button', 'id' => 'prompt-helper-copy-btn', 'class' =>
+    'aiquizmaker-btn aiquizmaker-btn-primary']);
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0' .
+    ' 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 echo get_string('chatgpt_copy_btn', 'local_aiquizmaker');
 echo html_writer::end_tag('button');
-echo html_writer::tag('span', '', ['id' => 'prompt-helper-copied-msg', 'style' => 'color:var(--aiquizmaker-success,#22c55e);font-size:0.875em;display:none;']);
+echo html_writer::tag('span', '', ['id' => 'prompt-helper-copied-msg', 'style' =>
+    'color:var(--aiquizmaker-success,#22c55e);font-size:0.875em;display:none;']);
 echo html_writer::end_div();
-echo html_writer::end_div(); // end output area
+echo html_writer::end_div(); // End output area.
 
-echo html_writer::end_div(); // end body
-echo html_writer::end_div(); // end prompt-helper-container
+echo html_writer::end_div(); // End body.
+echo html_writer::end_div(); // End prompt-helper-container.
 
-echo html_writer::tag('p', get_string('chatgpt_paste_label', 'local_aiquizmaker'), ['class' => 'aiquizmaker-sublabel', 'style' => 'margin-top:16px;margin-bottom:6px;font-weight:500;']);
+echo html_writer::tag('p', get_string('chatgpt_paste_label', 'local_aiquizmaker'), ['class' => 'aiquizmaker-sublabel', 'style' =>
+    'margin-top:16px;margin-bottom:6px;font-weight:500;']);
 echo html_writer::tag('textarea', '', [
     'id' => 'own-questions-input',
     'name' => 'own_questions',
@@ -465,7 +556,11 @@ echo html_writer::tag('textarea', '', [
     'placeholder' => get_string('ownquestions_placeholder', 'local_aiquizmaker'),
     'rows' => '10',
 ]);
-echo html_writer::tag('p', get_string('ownquestions_hint', 'local_aiquizmaker'), ['class' => 'aiquizmaker-sublabel', 'style' => 'margin-top:6px;']);
+echo html_writer::tag(
+    'p',
+    get_string('ownquestions_hint', 'local_aiquizmaker'),
+    ['class' => 'aiquizmaker-sublabel', 'style' => 'margin-top:6px;']
+);
 echo html_writer::end_div(); // End own questions section.
 
 // Context section (collapsible with toggle).
@@ -491,18 +586,36 @@ echo html_writer::start_div('aiquizmaker-grid');
 echo html_writer::start_div('aiquizmaker-field');
 echo html_writer::tag('label', get_string('country', 'local_aiquizmaker'), ['class' => 'aiquizmaker-label']);
 $countryoptions = html_writer::tag('option', get_string('select_country', 'local_aiquizmaker'), ['value' => '']);
-$countryoptions .= html_writer::tag('option', get_string('country_australia', 'local_aiquizmaker'),
-    ['value' => 'Australia', 'selected' => 'selected']);
-$countryoptions .= html_writer::tag('option', get_string('country_new_zealand', 'local_aiquizmaker'),
-    ['value' => 'New Zealand']);
-$countryoptions .= html_writer::tag('option', get_string('country_uk', 'local_aiquizmaker'),
-    ['value' => 'United Kingdom']);
-$countryoptions .= html_writer::tag('option', get_string('country_us', 'local_aiquizmaker'),
-    ['value' => 'United States']);
-$countryoptions .= html_writer::tag('option', get_string('country_canada', 'local_aiquizmaker'),
-    ['value' => 'Canada']);
-$countryoptions .= html_writer::tag('option', get_string('country_singapore', 'local_aiquizmaker'),
-    ['value' => 'Singapore']);
+$countryoptions .= html_writer::tag(
+    'option',
+    get_string('country_australia', 'local_aiquizmaker'),
+    ['value' => 'Australia', 'selected' => 'selected']
+);
+$countryoptions .= html_writer::tag(
+    'option',
+    get_string('country_new_zealand', 'local_aiquizmaker'),
+    ['value' => 'New Zealand']
+);
+$countryoptions .= html_writer::tag(
+    'option',
+    get_string('country_uk', 'local_aiquizmaker'),
+    ['value' => 'United Kingdom']
+);
+$countryoptions .= html_writer::tag(
+    'option',
+    get_string('country_us', 'local_aiquizmaker'),
+    ['value' => 'United States']
+);
+$countryoptions .= html_writer::tag(
+    'option',
+    get_string('country_canada', 'local_aiquizmaker'),
+    ['value' => 'Canada']
+);
+$countryoptions .= html_writer::tag(
+    'option',
+    get_string('country_singapore', 'local_aiquizmaker'),
+    ['value' => 'Singapore']
+);
 echo html_writer::tag('select', $countryoptions, [
     'name' => 'country',
     'id' => 'country-select',
@@ -514,22 +627,46 @@ echo html_writer::end_div();
 echo html_writer::start_div('aiquizmaker-field');
 echo html_writer::tag('label', get_string('state', 'local_aiquizmaker'), ['class' => 'aiquizmaker-label']);
 $stateoptions = html_writer::tag('option', get_string('select_state', 'local_aiquizmaker'), ['value' => '']);
-$stateoptions .= html_writer::tag('option', get_string('state_wa', 'local_aiquizmaker'),
-    ['value' => 'Western Australia']);
-$stateoptions .= html_writer::tag('option', get_string('state_qld', 'local_aiquizmaker'),
-    ['value' => 'Queensland']);
-$stateoptions .= html_writer::tag('option', get_string('state_nsw', 'local_aiquizmaker'),
-    ['value' => 'New South Wales']);
-$stateoptions .= html_writer::tag('option', get_string('state_vic', 'local_aiquizmaker'),
-    ['value' => 'Victoria']);
-$stateoptions .= html_writer::tag('option', get_string('state_sa', 'local_aiquizmaker'),
-    ['value' => 'South Australia']);
-$stateoptions .= html_writer::tag('option', get_string('state_tas', 'local_aiquizmaker'),
-    ['value' => 'Tasmania']);
-$stateoptions .= html_writer::tag('option', get_string('state_nt', 'local_aiquizmaker'),
-    ['value' => 'Northern Territory']);
-$stateoptions .= html_writer::tag('option', get_string('state_act', 'local_aiquizmaker'),
-    ['value' => 'Australian Capital Territory']);
+$stateoptions .= html_writer::tag(
+    'option',
+    get_string('state_wa', 'local_aiquizmaker'),
+    ['value' => 'Western Australia']
+);
+$stateoptions .= html_writer::tag(
+    'option',
+    get_string('state_qld', 'local_aiquizmaker'),
+    ['value' => 'Queensland']
+);
+$stateoptions .= html_writer::tag(
+    'option',
+    get_string('state_nsw', 'local_aiquizmaker'),
+    ['value' => 'New South Wales']
+);
+$stateoptions .= html_writer::tag(
+    'option',
+    get_string('state_vic', 'local_aiquizmaker'),
+    ['value' => 'Victoria']
+);
+$stateoptions .= html_writer::tag(
+    'option',
+    get_string('state_sa', 'local_aiquizmaker'),
+    ['value' => 'South Australia']
+);
+$stateoptions .= html_writer::tag(
+    'option',
+    get_string('state_tas', 'local_aiquizmaker'),
+    ['value' => 'Tasmania']
+);
+$stateoptions .= html_writer::tag(
+    'option',
+    get_string('state_nt', 'local_aiquizmaker'),
+    ['value' => 'Northern Territory']
+);
+$stateoptions .= html_writer::tag(
+    'option',
+    get_string('state_act', 'local_aiquizmaker'),
+    ['value' => 'Australian Capital Territory']
+);
 echo html_writer::tag('select', $stateoptions, [
     'name' => 'state',
     'id' => 'state-select',
@@ -597,10 +734,16 @@ echo html_writer::empty_tag('input', [
     'placeholder' => get_string('job_title_search_placeholder', 'local_aiquizmaker'),
 ]);
 echo html_writer::start_div('aiquizmaker-job-title-actions');
-echo html_writer::tag('button', get_string('job_title_select_all', 'local_aiquizmaker'),
-    ['type' => 'button', 'id' => 'job-title-select-all', 'class' => 'aiquizmaker-btn aiquizmaker-btn-ghost aiquizmaker-btn-sm']);
-echo html_writer::tag('button', get_string('job_title_clear_all', 'local_aiquizmaker'),
-    ['type' => 'button', 'id' => 'job-title-clear-all', 'class' => 'aiquizmaker-btn aiquizmaker-btn-ghost aiquizmaker-btn-sm']);
+echo html_writer::tag(
+    'button',
+    get_string('job_title_select_all', 'local_aiquizmaker'),
+    ['type' => 'button', 'id' => 'job-title-select-all', 'class' => 'aiquizmaker-btn aiquizmaker-btn-ghost aiquizmaker-btn-sm']
+);
+echo html_writer::tag(
+    'button',
+    get_string('job_title_clear_all', 'local_aiquizmaker'),
+    ['type' => 'button', 'id' => 'job-title-clear-all', 'class' => 'aiquizmaker-btn aiquizmaker-btn-ghost aiquizmaker-btn-sm']
+);
 echo html_writer::end_div();
 echo html_writer::end_div(); // End toolbar.
 // Scrollable checkbox list — JS populates this.
@@ -631,10 +774,16 @@ echo html_writer::start_div('aiquizmaker-education-type-wrapper');
 echo html_writer::start_div('aiquizmaker-field aiquizmaker-field-full');
 echo html_writer::tag('label', get_string('education_type', 'local_aiquizmaker'), ['class' => 'aiquizmaker-label']);
 $educationtypeoptions = html_writer::tag('option', get_string('select_education_type', 'local_aiquizmaker'), ['value' => '']);
-$educationtypeoptions .= html_writer::tag('option', get_string('education_vet', 'local_aiquizmaker'), 
-    ['value' => 'vet', 'selected' => 'selected']);
-$educationtypeoptions .= html_writer::tag('option', get_string('education_academic', 'local_aiquizmaker'), 
-    ['value' => 'academic']);
+$educationtypeoptions .= html_writer::tag(
+    'option',
+    get_string('education_vet', 'local_aiquizmaker'),
+    ['value' => 'vet', 'selected' => 'selected']
+);
+$educationtypeoptions .= html_writer::tag(
+    'option',
+    get_string('education_academic', 'local_aiquizmaker'),
+    ['value' => 'academic']
+);
 echo html_writer::tag('select', $educationtypeoptions, [
     'name' => 'education_type',
     'id' => 'education-type-select',
@@ -648,17 +797,28 @@ echo html_writer::start_div('aiquizmaker-education-info');
 // VET info card (visible by default).
 echo html_writer::start_div('aiquizmaker-info-card aiquizmaker-info-vet', ['id' => 'vet-info-card']);
 echo html_writer::start_div('aiquizmaker-info-card-header');
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0' .
+    ' 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
 echo html_writer::tag('span', get_string('vet_tooltip_title', 'local_aiquizmaker'), ['class' => 'aiquizmaker-info-card-title']);
 echo html_writer::end_div();
 echo html_writer::tag('p', get_string('vet_tooltip', 'local_aiquizmaker'), ['class' => 'aiquizmaker-info-card-text']);
 echo html_writer::end_div();
 
 // Academic info card (hidden by default).
-echo html_writer::start_div('aiquizmaker-info-card aiquizmaker-info-academic', ['id' => 'academic-info-card', 'style' => 'display: none;']);
+echo html_writer::start_div(
+    'aiquizmaker-info-card aiquizmaker-info-academic',
+    ['id' => 'academic-info-card', 'style' => 'display: none;']
+);
 echo html_writer::start_div('aiquizmaker-info-card-header');
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>';
-echo html_writer::tag('span', get_string('academic_tooltip_title', 'local_aiquizmaker'), ['class' => 'aiquizmaker-info-card-title']);
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12' .
+    ' 0v-5"/></svg>';
+echo html_writer::tag(
+    'span',
+    get_string('academic_tooltip_title', 'local_aiquizmaker'),
+    ['class' => 'aiquizmaker-info-card-title']
+);
 echo html_writer::end_div();
 echo html_writer::tag('p', get_string('academic_tooltip', 'local_aiquizmaker'), ['class' => 'aiquizmaker-info-card-text']);
 echo html_writer::end_div();
@@ -675,8 +835,11 @@ echo html_writer::tag('label', get_string('vet_level', 'local_aiquizmaker'), ['c
 $vetleveloptions = html_writer::tag('option', get_string('select_vet_level', 'local_aiquizmaker'), ['value' => '']);
 $vetleveloptions .= html_writer::tag('option', get_string('vet_cert1', 'local_aiquizmaker'), ['value' => 'cert1']);
 $vetleveloptions .= html_writer::tag('option', get_string('vet_cert2', 'local_aiquizmaker'), ['value' => 'cert2']);
-$vetleveloptions .= html_writer::tag('option', get_string('vet_cert3', 'local_aiquizmaker'), 
-    ['value' => 'cert3', 'selected' => 'selected']);
+$vetleveloptions .= html_writer::tag(
+    'option',
+    get_string('vet_cert3', 'local_aiquizmaker'),
+    ['value' => 'cert3', 'selected' => 'selected']
+);
 $vetleveloptions .= html_writer::tag('option', get_string('vet_cert4', 'local_aiquizmaker'), ['value' => 'cert4']);
 $vetleveloptions .= html_writer::tag('option', get_string('vet_diploma', 'local_aiquizmaker'), ['value' => 'diploma']);
 $vetleveloptions .= html_writer::tag('option', get_string('vet_adv_diploma', 'local_aiquizmaker'), ['value' => 'adv_diploma']);
@@ -691,8 +854,16 @@ echo html_writer::end_div();
 echo html_writer::start_div('aiquizmaker-field', ['id' => 'academic-level-field', 'style' => 'display: none;']);
 echo html_writer::tag('label', get_string('academic_level', 'local_aiquizmaker'), ['class' => 'aiquizmaker-label']);
 $academicleveloptions = html_writer::tag('option', get_string('select_academic_level', 'local_aiquizmaker'), ['value' => '']);
-$academicleveloptions .= html_writer::tag('option', get_string('academic_undergraduate', 'local_aiquizmaker'), ['value' => 'undergraduate']);
-$academicleveloptions .= html_writer::tag('option', get_string('academic_postgraduate', 'local_aiquizmaker'), ['value' => 'postgraduate']);
+$academicleveloptions .= html_writer::tag(
+    'option',
+    get_string('academic_undergraduate', 'local_aiquizmaker'),
+    ['value' => 'undergraduate']
+);
+$academicleveloptions .= html_writer::tag(
+    'option',
+    get_string('academic_postgraduate', 'local_aiquizmaker'),
+    ['value' => 'postgraduate']
+);
 $academicleveloptions .= html_writer::tag('option', get_string('academic_masters', 'local_aiquizmaker'), ['value' => 'masters']);
 $academicleveloptions .= html_writer::tag('option', get_string('academic_phd', 'local_aiquizmaker'), ['value' => 'phd']);
 echo html_writer::tag('select', $academicleveloptions, [
@@ -705,7 +876,10 @@ echo html_writer::end_div();
 echo html_writer::end_div(); // End level grid.
 
 // Moodle Quiz Question Types section.
-echo html_writer::start_div('aiquizmaker-field aiquizmaker-field-full aiquizmaker-question-types', ['style' => 'margin-top: 20px;']);
+echo html_writer::start_div(
+    'aiquizmaker-field aiquizmaker-field-full aiquizmaker-question-types',
+    ['style' => 'margin-top: 20px;']
+);
 echo html_writer::tag('label', get_string('moodle_question_types', 'local_aiquizmaker'), ['class' => 'aiquizmaker-label']);
 echo html_writer::tag('p', get_string('select_moodle_types', 'local_aiquizmaker'), ['class' => 'aiquizmaker-sublabel']);
 echo html_writer::start_div('aiquizmaker-checkbox-grid');
@@ -849,9 +1023,17 @@ echo html_writer::empty_tag('input', [
     'value' => 'extended_response',
     'class' => 'aiquizmaker-checkbox',
 ]);
-echo html_writer::tag('span', get_string('format_extended_response', 'local_aiquizmaker'), ['class' => 'aiquizmaker-checkbox-text']);
+echo html_writer::tag(
+    'span',
+    get_string('format_extended_response', 'local_aiquizmaker'),
+    ['class' => 'aiquizmaker-checkbox-text']
+);
 echo html_writer::end_tag('label');
-echo html_writer::tag('span', get_string('format_extended_response_tip', 'local_aiquizmaker'), ['class' => 'aiquizmaker-checkbox-tip']);
+echo html_writer::tag(
+    'span',
+    get_string('format_extended_response_tip', 'local_aiquizmaker'),
+    ['class' => 'aiquizmaker-checkbox-tip']
+);
 echo html_writer::end_div();
 
 // Short Answer.
@@ -916,7 +1098,8 @@ echo html_writer::end_div(); // End checkbox grid.
 echo html_writer::end_div(); // End question formats field.
 
 // Self-marking question styles section (visible when non-essay types are selected).
-echo html_writer::start_div('aiquizmaker-field aiquizmaker-field-full aiquizmaker-question-formats aiquizmaker-selfmarking-styles', ['style' => 'display:none']);
+echo html_writer::start_div('aiquizmaker-field aiquizmaker-field-full aiquizmaker-question-formats' .
+    ' aiquizmaker-selfmarking-styles', ['style' => 'display:none']);
 echo html_writer::tag('label', get_string('selfmarking_styles', 'local_aiquizmaker'), ['class' => 'aiquizmaker-label']);
 echo html_writer::tag('p', get_string('select_selfmarking_styles', 'local_aiquizmaker'), ['class' => 'aiquizmaker-sublabel']);
 
@@ -949,7 +1132,11 @@ echo html_writer::empty_tag('input', [
 ]);
 echo html_writer::tag('span', get_string('style_knowledge_check', 'local_aiquizmaker'), ['class' => 'aiquizmaker-checkbox-text']);
 echo html_writer::end_tag('label');
-echo html_writer::tag('span', get_string('style_knowledge_check_tip', 'local_aiquizmaker'), ['class' => 'aiquizmaker-checkbox-tip']);
+echo html_writer::tag(
+    'span',
+    get_string('style_knowledge_check_tip', 'local_aiquizmaker'),
+    ['class' => 'aiquizmaker-checkbox-tip']
+);
 echo html_writer::end_div();
 
 // Procedure / Steps.
@@ -1002,9 +1189,13 @@ echo html_writer::end_div(); // End education section.
 // Extra AI Instructions section (collapsible).
 echo html_writer::start_div('aiquizmaker-section aiquizmaker-instructions-section');
 echo html_writer::start_div('aiquizmaker-section-header', ['id' => 'aiquizmaker-instructions-toggle']);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="aiquizmaker-section-icon"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' .
+    ' class="aiquizmaker-section-icon"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1' .
+    ' 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
 echo html_writer::tag('h2', get_string('extra_instructions', 'local_aiquizmaker'), ['class' => 'aiquizmaker-section-title']);
-echo '<svg class="aiquizmaker-collapse-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>';
+echo '<svg class="aiquizmaker-collapse-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' .
+    ' stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>';
 echo html_writer::end_div(); // End section header.
 
 echo html_writer::start_div('aiquizmaker-section-content', ['id' => 'aiquizmaker-instructions-content']);
@@ -1023,7 +1214,9 @@ echo html_writer::start_tag('button', [
     'type' => 'button',
     'class' => 'aiquizmaker-btn aiquizmaker-btn-secondary aiquizmaker-btn-sm',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2' .
+    ' 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>';
 echo get_string('save_instructions', 'local_aiquizmaker');
 echo html_writer::end_tag('button');
 echo html_writer::tag('span', '', ['id' => 'aiquizmaker-instructions-status', 'class' => 'aiquizmaker-instructions-status']);
@@ -1039,7 +1232,8 @@ echo html_writer::start_tag('button', [
     'class' => 'aiquizmaker-btn aiquizmaker-btn-primary',
     'id' => 'generate-btn',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
 echo html_writer::tag('span', get_string('generate', 'local_aiquizmaker'), ['id' => 'generate-btn-label']);
 echo html_writer::end_tag('button');
 echo html_writer::end_div();
@@ -1067,7 +1261,9 @@ echo html_writer::start_tag('button', [
     'id' => 'download-xml-btn',
     'class' => 'aiquizmaker-btn aiquizmaker-btn-secondary',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10' .
+    ' 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
 echo get_string('download_xml', 'local_aiquizmaker');
 echo html_writer::end_tag('button');
 echo html_writer::start_tag('button', [
@@ -1075,12 +1271,15 @@ echo html_writer::start_tag('button', [
     'id' => 'copy-xml-btn',
     'class' => 'aiquizmaker-btn aiquizmaker-btn-outline',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2' .
+    ' 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 echo get_string('copy_to_clipboard', 'local_aiquizmaker');
 echo html_writer::end_tag('button');
 echo html_writer::end_div();
 echo html_writer::end_div();
-echo html_writer::tag('p', get_string('import_instructions', 'local_aiquizmaker'), ['class' => 'aiquizmaker-results-info em-text-muted']);
+echo html_writer::tag('p', get_string('import_instructions', 'local_aiquizmaker'), ['class' =>
+    'aiquizmaker-results-info em-text-muted']);
 echo html_writer::tag('textarea', '', ['id' => 'moodle-xml', 'class' => 'aiquizmaker-xml', 'readonly' => 'readonly']);
 echo html_writer::end_div(); // End XML section.
 
@@ -1094,12 +1293,16 @@ echo html_writer::start_tag('button', [
     'id' => 'download-excel-btn',
     'class' => 'aiquizmaker-btn aiquizmaker-btn-secondary',
 ]);
-echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>';
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' .
+    ' stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0' .
+    ' 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line' .
+    ' x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>';
 echo get_string('download_excel', 'local_aiquizmaker');
 echo html_writer::end_tag('button');
 echo html_writer::end_div();
 echo html_writer::end_div();
-echo html_writer::tag('p', get_string('excel_instructions', 'local_aiquizmaker'), ['class' => 'aiquizmaker-results-info em-text-muted']);
+echo html_writer::tag('p', get_string('excel_instructions', 'local_aiquizmaker'), ['class' =>
+    'aiquizmaker-results-info em-text-muted']);
 echo html_writer::end_div(); // End Excel section.
 
 echo html_writer::end_div(); // End results.

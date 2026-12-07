@@ -27,8 +27,6 @@
 
 namespace local_aiquizmaker;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * API client for communicating with Essay Grader AI service.
  *
@@ -64,14 +62,14 @@ class api_client {
      */
     public static function create_from_config(): ?api_client {
         global $CFG;
-        
-        // Explicitly include aiconfig lib.php if available
+
+        // Explicitly include aiconfig lib.php if available.
         $aiconfiglib = $CFG->dirroot . '/local/aiconfig/lib.php';
         if (file_exists($aiconfiglib)) {
             require_once($aiconfiglib);
         }
-        
-        // Priority 1: Central Config (recommended for multi-plugin setups)
+
+        // Priority 1: Central Config (recommended for multi-plugin setups).
         $siteid = '';
         $apikey = '';
         if (function_exists('local_aiconfig_get_siteid')) {
@@ -80,8 +78,8 @@ class api_client {
         if (function_exists('local_aiconfig_get_apikey')) {
             $apikey = local_aiconfig_get_apikey();
         }
-        
-        // Priority 2: Plugin settings as fallback
+
+        // Priority 2: Plugin settings as fallback.
         if (empty($siteid)) {
             $siteid = get_config('local_aiquizmaker', 'siteid');
         }
@@ -106,12 +104,12 @@ class api_client {
      */
     private function make_request(string $url, bool $post = false, ?array $payload = null): array {
         $curl = new \curl();
-        // Use CURLOPT constants (not strings) for Moodle's curl wrapper to recognize them
+        // Use CURLOPT constants (not strings) for Moodle's curl wrapper to recognize them.
         $curl->setopt([
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 120,
             CURLOPT_CONNECTTIMEOUT => 30,
-            CURLOPT_FAILONERROR => false, // Handle HTTP errors ourselves
+            CURLOPT_FAILONERROR => false, // Handle HTTP errors ourselves.
             CURLOPT_FOLLOWLOCATION => true,
         ]);
 

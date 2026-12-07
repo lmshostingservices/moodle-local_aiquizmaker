@@ -8,7 +8,7 @@
  * @copyright  2025 Essay Grader AI
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-define(['jquery'], function ($) {
+define(['jquery'], function($) {
     'use strict';
 
     var config = {};
@@ -32,6 +32,7 @@ define(['jquery'], function ($) {
             var actionMenu = addMenuBtn.closest('.action-menu');
             if (actionMenu.length) {
                 actionMenu.after(essayMakerBtn);
+                // eslint-disable-next-line no-console
                 console.log('[EssayMaker] Button injected after Add action menu');
                 return true;
             }
@@ -41,6 +42,7 @@ define(['jquery'], function ($) {
         var addBtn = $('a:contains("Add question"), a.addquestion, [data-action="addquestion"]').first();
         if (addBtn.length) {
             addBtn.closest('.action-menu, .dropdown').after(essayMakerBtn);
+            // eslint-disable-next-line no-console
             console.log('[EssayMaker] Button injected next to Add question link');
             return true;
         }
@@ -50,6 +52,7 @@ define(['jquery'], function ($) {
         if (qbankBtn.length) {
             qbankBtn.after(essayMakerBtn);
             targetFound = true;
+            // eslint-disable-next-line no-console
             console.log('[EssayMaker] Button injected next to question bank');
             return true;
         }
@@ -59,6 +62,7 @@ define(['jquery'], function ($) {
         if (actionBar.length) {
             actionBar.append(essayMakerBtn);
             targetFound = true;
+            // eslint-disable-next-line no-console
             console.log('[EssayMaker] Button injected into action bar');
             return true;
         }
@@ -69,6 +73,7 @@ define(['jquery'], function ($) {
             var navItem = $('<li class="nav-item">').append(essayMakerBtn.removeClass('ms-2 ml-2'));
             secondaryNav.append(navItem);
             targetFound = true;
+            // eslint-disable-next-line no-console
             console.log('[EssayMaker] Button injected into secondary nav');
             return true;
         }
@@ -78,6 +83,7 @@ define(['jquery'], function ($) {
         if (activityHeader.length) {
             activityHeader.append(essayMakerBtn);
             targetFound = true;
+            // eslint-disable-next-line no-console
             console.log('[EssayMaker] Button injected into activity header');
             return true;
         }
@@ -87,6 +93,7 @@ define(['jquery'], function ($) {
         if (btnGroup.length) {
             btnGroup.append(essayMakerBtn);
             targetFound = true;
+            // eslint-disable-next-line no-console
             console.log('[EssayMaker] Button injected into button group');
             return true;
         }
@@ -95,11 +102,14 @@ define(['jquery'], function ($) {
         var pageHeader = $('#page-header .card-body, #page-header .d-flex, .page-header-headings').first();
         if (pageHeader.length) {
             pageHeader.append(essayMakerBtn);
+            // eslint-disable-next-line no-unused-vars
             targetFound = true;
+            // eslint-disable-next-line no-console
             console.log('[EssayMaker] Button injected into page header');
             return true;
         }
 
+        // eslint-disable-next-line no-console
         console.log('[EssayMaker] Could not find suitable injection point');
         return false;
     }
@@ -123,12 +133,12 @@ define(['jquery'], function ($) {
             .html('<i class="fa fa-magic mr-1" style="margin-right: 4px;"></i>' + config.buttonText);
 
         // Add hover effect
-        btn.on('mouseenter', function () {
+        btn.on('mouseenter', function() {
             $(this).css({
                 'background-color': '#ea580c',
                 'border-color': '#ea580c'
             });
-        }).on('mouseleave', function () {
+        }).on('mouseleave', function() {
             $(this).css({
                 'background-color': '#f97316',
                 'border-color': '#f97316'
@@ -150,22 +160,24 @@ define(['jquery'], function ($) {
             buttonText: params.buttonText || 'AI Quiz',
             essayMakerUrl: params.essayMakerUrl || '/local/aiquizmaker/index.php'
         };
-        
+
+        // eslint-disable-next-line no-console
         console.log('[EssayMaker] Init with config:', config);
 
         // Try to inject the button immediately
-        $(document).ready(function () {
+        $(document).ready(function() {
             var injected = injectButton();
 
             // If not found immediately, use a MutationObserver to wait for the DOM
             if (!injected) {
                 // Try again after a short delay (Moodle may load content dynamically)
-                setTimeout(function () {
+                setTimeout(function() {
                     injected = injectButton();
-                    
+
                     if (!injected) {
                         // Set up a mutation observer to watch for the button area
-                        var observer = new MutationObserver(function (mutations) {
+                        // eslint-disable-next-line no-unused-vars
+                        var observer = new MutationObserver(function(mutations) {
                             if (injectButton()) {
                                 observer.disconnect();
                             }
@@ -177,7 +189,7 @@ define(['jquery'], function ($) {
                         });
 
                         // Stop observing after 10 seconds to avoid memory leaks
-                        setTimeout(function () {
+                        setTimeout(function() {
                             observer.disconnect();
                         }, 10000);
                     }

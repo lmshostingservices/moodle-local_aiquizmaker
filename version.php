@@ -217,7 +217,8 @@
  *   (7) SHORT ANSWER: Answer is 1-5 words max. AMD triple-match MD5: 2e19e256f029a70cea0578a9f55b9b0e.
  *   No DB schema changes. version.php → 2026041700070.
  *
- * AI Quiz Maker v3.16.63 - BUG FIX (x3): BUG-QM-GAPSELECT-GROUPS + BUG-QM-CRITERIA-QTEXT-ALLTYPES (ShortAnswer) + BUG-QM-CRITERIA-QTEXT-XML (MCQ).
+ * AI Quiz Maker v3.16.63 - BUG FIX (x3): BUG-QM-GAPSELECT-GROUPS + BUG-QM-CRITERIA-QTEXT-ALLTYPES (ShortAnswer) +
+ * BUG-QM-CRITERIA-QTEXT-XML (MCQ).
  *   BUG-QM-GAPSELECT-GROUPS (ajax.php + aiquizmaker.js): selectOptions arrived from the AI API as a
  *   1-based JSON object {"1":[...],"2":[...]}. PHP json_decode converted "1"/"2" string keys to integer keys
  *   1 and 2 (not 0 and 1). The DB creator's $groupnum = $groupidx + 1 then produced groups 2 and 3 instead
@@ -284,7 +285,8 @@
  * empty text so the instruction line always renders. (3) getSelectedQuestions() and addSingleQuestionToQuiz()
  * both apply a defensive fallback (questionText || "Complete the sentence by selecting the correct words.")
  * before serialising gapselect questions for addtoquiz/createquestions — prevents PHP creator from silently
- * skipping questions with empty questionText. aiquizmaker.js AMD triple-match MD5: 44fe1a17e766451c45a7f5586dbdf3b0. version.php → 202604014400.
+ * skipping questions with empty questionText. aiquizmaker.js AMD triple-match MD5: 44fe1a17e766451c45a7f5586dbdf3b0.
+ * version.php → 202604014400.
  *
  * AI Quiz Maker v3.16.43 - BUG FIX: Selecting 5 questions in 'Use My Own Questions' mode generated 25
  * instead of 5. Root cause: server used flatMap producing one AI call per pasted question × selected type
@@ -335,78 +337,261 @@
  * button turns green with a tick on success. Event handler wired in the main init block. CSS added for
  * .aiquizmaker-add-single-done state. version.php → 202603313600.
  *
- * AI Quiz Maker v3.16.34 - INVESTIGATION + SERVER FIX: Investigated tester-reported "Generation Failed". Root cause confirmed as OpenAI API quota exhaustion during testing period — not a plugin code bug. Plugin code already correctly propagates error messages since v3.16.32. Server-side improvement: /api/generate-essays and /api/generate-from-questions catch blocks now strip internal error-type prefixes (OPENAI_API_ERROR:, OPENAI_TIMEOUT:, OPENAI_TOKEN_LIMIT:) from error messages before forwarding to the plugin, so teachers see clean human-readable messages instead of code prefixes. No plugin code or DB schema changes. version.php → 202603313400.
+ * AI Quiz Maker v3.16.34 - INVESTIGATION + SERVER FIX: Investigated tester-reported "Generation Failed". Root cause confirmed
+ * as OpenAI API quota exhaustion during testing period — not a plugin code bug. Plugin code already correctly propagates error
+ * messages since v3.16.32. Server-side improvement: /api/generate-essays and /api/generate-from-questions catch blocks now
+ * strip internal error-type prefixes (OPENAI_API_ERROR:, OPENAI_TIMEOUT:, OPENAI_TOKEN_LIMIT:) from error messages before
+ * forwarding to the plugin, so teachers see clean human-readable messages instead of code prefixes. No plugin code or DB schema
+ * changes. version.php → 202603313400.
  *
- * AI Quiz Maker v3.16.33 - FIX (x2) + IMPROVEMENT: (1) Language support added to Generate from Topics mode — the Moodle site language code is now accepted and forwarded by the /api/generate-essays server route (previously the language field was sent by PHP but silently dropped by the server schema, so non-English Moodle sites always got English output in topic-based quiz generation). languageInstruction injected into both VET and Academic system prompts inside processCriterion. (2) Non-essay question token budget increased from 2000 → 3000 tokens in processQuestion() — reduces OPENAI_TOKEN_LIMIT failures for complex question types (multichoice with 4 annotated choices, matching with 4 pairs, shortanswer with alternatives). Improved error logging: err.constructor.name now included in processQuestion catch logs to distinguish timeout/API/parse errors. version.php → 202603303300.
+ * AI Quiz Maker v3.16.33 - FIX (x2) + IMPROVEMENT: (1) Language support added to Generate from Topics mode — the Moodle site
+ * language code is now accepted and forwarded by the /api/generate-essays server route (previously the language field was sent
+ * by PHP but silently dropped by the server schema, so non-English Moodle sites always got English output in topic-based quiz
+ * generation). languageInstruction injected into both VET and Academic system prompts inside processCriterion. (2) Non-essay
+ * question token budget increased from 2000 → 3000 tokens in processQuestion() — reduces OPENAI_TOKEN_LIMIT failures for
+ * complex question types (multichoice with 4 annotated choices, matching with 4 pairs, shortanswer with alternatives). Improved
+ * error logging: err.constructor.name now included in processQuestion catch logs to distinguish timeout/API/parse errors.
+ * version.php → 202603303300.
  *
- * AI Quiz Maker v3.16.32 - FIX (x8): Tester feedback round 2. (1+2) Error messages now surface correctly — JS shows response.message (actual error text) instead of response.error code "GENERATION_ERROR"; PHP now passes the message field through from Node.js in all three error-response sites (generate, generate-from-questions, regenerate actions); .fail() handlers log HTTP status and show HTTP error detail instead of generic connection error. (3) Use My Own Questions now validates minimum 20-char content before calling AI — prevents submitting a single word or empty input. (4) MCQ option blocks stripped from criteria text before AI call — Option A/B/C/D and A./B./C./D. trailing option patterns are removed; criteria capped at 300 chars. Fixes 5-8 (strict JSON prompt, JSON.parse guard, credits pre-check, AbortController timeout) were already in place from prior releases. version.php → 202603303200.
+ * AI Quiz Maker v3.16.32 - FIX (x8): Tester feedback round 2. (1+2) Error messages now surface correctly — JS shows
+ * response.message (actual error text) instead of response.error code "GENERATION_ERROR"; PHP now passes the message field
+ * through from Node.js in all three error-response sites (generate, generate-from-questions, regenerate actions); .fail()
+ * handlers log HTTP status and show HTTP error detail instead of generic connection error. (3) Use My Own Questions now
+ * validates minimum 20-char content before calling AI — prevents submitting a single word or empty input. (4) MCQ option blocks
+ * stripped from criteria text before AI call — Option A/B/C/D and A./B./C./D. trailing option patterns are removed; criteria
+ * capped at 300 chars. Fixes 5-8 (strict JSON prompt, JSON.parse guard, credits pre-check, AbortController timeout) were
+ * already in place from prior releases. version.php → 202603303200.
  *
- * AI Quiz Maker v3.16.31 - FIX (x5): Tester feedback implementation. (1) novalidate added to <form id="aiquizmaker-form"> in index.php — browser HTML5 validation was blocking form submission whenever any criteria input with required attribute was hidden or empty, causing "Generate Questions", "Extract Criteria" and all other form actions to silently do nothing. (2) removed required attribute from all criteria text inputs in addCriteriaRow() and addCriteriaRowWithText() — manual JS validation already handles empty criteria gracefully via the fallback default. (3) Criteria quality filter: data.criteria now filtered to entries with text.trim().length >= 10 before sending — prevents weak/empty one-word criteria from reaching the AI. (4) Question selection UI: each question card now has a checkbox (pre-checked) so teachers can individually tick/untick questions before adding to quiz or question bank; "Select all / none" toggle and live selection count shown above the list; "Add N Questions to Quiz" button label updates dynamically to reflect current selection count; addQuestionsToQuiz() and createQuestionsInMoodle() now send only the ticked subset to the server. (5) createQuestionsInMoodle() also respects the selection. version.php → 202603303100.
+ * AI Quiz Maker v3.16.31 - FIX (x5): Tester feedback implementation. (1) novalidate added to <form id="aiquizmaker-form"> in
+ * index.php — browser HTML5 validation was blocking form submission whenever any criteria input with required attribute was
+ * hidden or empty, causing "Generate Questions", "Extract Criteria" and all other form actions to silently do nothing. (2)
+ * removed required attribute from all criteria text inputs in addCriteriaRow() and addCriteriaRowWithText() — manual JS
+ * validation already handles empty criteria gracefully via the fallback default. (3) Criteria quality filter: data.criteria now
+ * filtered to entries with text.trim().length >= 10 before sending — prevents weak/empty one-word criteria from reaching the
+ * AI. (4) Question selection UI: each question card now has a checkbox (pre-checked) so teachers can individually tick/untick
+ * questions before adding to quiz or question bank; "Select all / none" toggle and live selection count shown above the list;
+ * "Add N Questions to Quiz" button label updates dynamically to reflect current selection count; addQuestionsToQuiz() and
+ * createQuestionsInMoodle() now send only the ticked subset to the server. (5) createQuestionsInMoodle() also respects the
+ * selection. version.php → 202603303100.
  *
  * AI Quiz Maker v3.16.29 - VERSION BUMP: Clean release following master release process.
  *   schema.safeParse() on the generate-questions endpoint. Invalid AI responses now return
  *   HTTP 400 with a descriptive error instead of crashing with HTTP 500.
  *   version.php → 202603272300.
  *
- * AI Quiz Maker v3.16.27 - BUG FIX (x3): Description cards (Part A/Part B section headings) were still creating essay questions even after the whitelist fix in v3.16.26. Three additional bugs identified in aiquizmaker_create_description_question() and aiquizmaker_quiz_add_slot(): (D1) questiontext was wrapped in a plain <p> tag instead of a styled heading card — description questions now render as a styled blue-left-border card with an <h4> heading. (D2) $question->length was set to 1 instead of the Moodle-required 0 — Moodle requires length=0 for description questions (they must not count toward the quiz question total); with length=1 Moodle may mishandle or reject the description slot. (D3) In aiquizmaker_quiz_add_slot() the PHP falsy-zero bug: $defaultmark = (float)($rawmark ?: 1) evaluates to 1.0 when $rawmark=0 because PHP treats 0 as falsy — description questions (defaultmark=0) received maxmark=1.0 in the quiz_slots table instead of 0.0; fixed with explicit !== false check. version.php → 202603262300.
+ * AI Quiz Maker v3.16.27 - BUG FIX (x3): Description cards (Part A/Part B section headings) were still creating essay questions
+ * even after the whitelist fix in v3.16.26. Three additional bugs identified in aiquizmaker_create_description_question() and
+ * aiquizmaker_quiz_add_slot(): (D1) questiontext was wrapped in a plain <p> tag instead of a styled heading card — description
+ * questions now render as a styled blue-left-border card with an <h4> heading. (D2) $question->length was set to 1 instead of
+ * the Moodle-required 0 — Moodle requires length=0 for description questions (they must not count toward the quiz question
+ * total); with length=1 Moodle may mishandle or reject the description slot. (D3) In aiquizmaker_quiz_add_slot() the PHP
+ * falsy-zero bug: $defaultmark = (float)($rawmark ?: 1) evaluates to 1.0 when $rawmark=0 because PHP treats 0 as falsy —
+ * description questions (defaultmark=0) received maxmark=1.0 in the quiz_slots table instead of 0.0; fixed with explicit !==
+ * false check. version.php → 202603262300.
  *
- * AI Quiz Maker v3.16.25 - BUG FIX: Matching questions showed "This part of the question was deleted after the attempt was started." Root cause: aiquizmaker_create_matching_question() used $sub->question = $questionid when inserting into qtype_match_subquestions — the FK column in that table is 'questionid', not 'question'. MySQL non-strict mode silently accepted the insert with questionid=0, orphaning all subquestions. Moodle then queried WHERE questionid=X, found nothing, and showed the deletion error. Fix: changed $sub->question to $sub->questionid on line 719 of ajax.php. version.php → 202603252200.
+ * AI Quiz Maker v3.16.25 - BUG FIX: Matching questions showed "This part of the question was deleted after the attempt was
+ * started." Root cause: aiquizmaker_create_matching_question() used $sub->question = $questionid when inserting into
+ * qtype_match_subquestions — the FK column in that table is 'questionid', not 'question'. MySQL non-strict mode silently
+ * accepted the insert with questionid=0, orphaning all subquestions. Moodle then queried WHERE questionid=X, found nothing, and
+ * showed the deletion error. Fix: changed $sub->question to $sub->questionid on line 719 of ajax.php. version.php →
+ * 202603252200.
  *
- * AI Quiz Maker v3.16.24 - BUG FIX: True/False questions failed to save to Moodle quiz with "Table qtype_truefalse does not exist". Root cause: aiquizmaker_create_truefalse_question() called $DB->insert_record('qtype_truefalse', ...) — the table does not exist in Moodle. The correct Moodle table for True/False type options is 'question_truefalse'. Fixed the insert on line 644 of ajax.php. All other question type table names (qtype_essay_options, qtype_multichoice_options, qtype_match_options, qtype_match_subquestions, qtype_shortanswer_options, question_gapselect) were already correct. version.php → 202603252100.
+ * AI Quiz Maker v3.16.24 - BUG FIX: True/False questions failed to save to Moodle quiz with "Table qtype_truefalse does not
+ * exist". Root cause: aiquizmaker_create_truefalse_question() called $DB->insert_record('qtype_truefalse', ...) — the table
+ * does not exist in Moodle. The correct Moodle table for True/False type options is 'question_truefalse'. Fixed the insert on
+ * line 644 of ajax.php. All other question type table names (qtype_essay_options, qtype_multichoice_options,
+ * qtype_match_options, qtype_match_subquestions, qtype_shortanswer_options, question_gapselect) were already correct.
+ * version.php → 202603252100.
  *
- * AI Quiz Maker v3.16.23 - ENHANCEMENT: Self-marking question styles + block parser heading fix. (1) NEW UI: Self-Marking Question Styles section in index.php — five checkboxes (Workplace Scenario, Knowledge Check, Procedure/Steps, Terminology/Definitions, Identification/Listing) with scenario+knowledge_check pre-checked; section auto-shows when any non-essay question type is selected, auto-hides when only essay. (2) AI prompt enhancement: both /api/generate-essays and /api/generate-from-questions now accept selfMarkingStyles param; non-essay question prompts include QUESTION STYLE GUIDANCE instructions to vary question framing across selected styles; scenario style instructs AI to embed a realistic workplace scenario in the question stem. (3) BUG FIX: Block parser heading detection now correctly handles multi-line blocks — previously bLines.length===1 guard caused lines like "Part B: Topic" inside a multi-line block to be silently discarded as questions instead of becoming Moodle description cards; fixed with per-line scan that flushes each heading line immediately and accumulates remaining lines as question text. (4) All three generate/regenerate AJAX calls (generateQuestions, generateFromOwnQuestions, both regenerate paths) now forward selfMarkingStyles to the server. version.php → 202603252000.
+ * AI Quiz Maker v3.16.23 - ENHANCEMENT: Self-marking question styles + block parser heading fix. (1) NEW UI: Self-Marking
+ * Question Styles section in index.php — five checkboxes (Workplace Scenario, Knowledge Check, Procedure/Steps,
+ * Terminology/Definitions, Identification/Listing) with scenario+knowledge_check pre-checked; section auto-shows when any
+ * non-essay question type is selected, auto-hides when only essay. (2) AI prompt enhancement: both /api/generate-essays and
+ * /api/generate-from-questions now accept selfMarkingStyles param; non-essay question prompts include QUESTION STYLE GUIDANCE
+ * instructions to vary question framing across selected styles; scenario style instructs AI to embed a realistic workplace
+ * scenario in the question stem. (3) BUG FIX: Block parser heading detection now correctly handles multi-line blocks —
+ * previously bLines.length===1 guard caused lines like "Part B: Topic" inside a multi-line block to be silently discarded as
+ * questions instead of becoming Moodle description cards; fixed with per-line scan that flushes each heading line immediately
+ * and accumulates remaining lines as question text. (4) All three generate/regenerate AJAX calls (generateQuestions,
+ * generateFromOwnQuestions, both regenerate paths) now forward selfMarkingStyles to the server. version.php → 202603252000.
  *
- * AI Quiz Maker v3.16.22 - FIX: Three critical JS bugs caused by wrong AMD module name. index.php was calling js_call_amd('local_aiquizmaker/essaymaker', 'init') — the old pre-rename module name (renamed to aiquizmaker in v3.16.16). Moodle resolves this to amd/build/essaymaker.min.js which does not exist; amd/build/aiquizmaker.min.js is the correct file. No JS ran at all on the page, causing: (1) credits badge stuck on '...' (fetchCredits never called), (2) 'Use My Own Questions' tab completely non-functional (switchInputMode handler never registered), (3) all other event handlers (generate, add to quiz, bulk add, etc.) never registered. Fix: corrected module name to local_aiquizmaker/aiquizmaker. Also fixed: lang string key 'essaymaker:use' corrected to 'aiquizmaker:use' to match the capability 'local/aiquizmaker:use' in access.php (cosmetic — fixes garbled label on the role definition page). Quiz target banner dismiss button already shipped in v3.16.21. version.php → 202603251300.
+ * AI Quiz Maker v3.16.22 - FIX: Three critical JS bugs caused by wrong AMD module name. index.php was calling
+ * js_call_amd('local_aiquizmaker/essaymaker', 'init') — the old pre-rename module name (renamed to aiquizmaker in v3.16.16).
+ * Moodle resolves this to amd/build/essaymaker.min.js which does not exist; amd/build/aiquizmaker.min.js is the correct file.
+ * No JS ran at all on the page, causing: (1) credits badge stuck on '...' (fetchCredits never called), (2) 'Use My Own
+ * Questions' tab completely non-functional (switchInputMode handler never registered), (3) all other event handlers (generate,
+ * add to quiz, bulk add, etc.) never registered. Fix: corrected module name to local_aiquizmaker/aiquizmaker. Also fixed: lang
+ * string key 'essaymaker:use' corrected to 'aiquizmaker:use' to match the capability 'local/aiquizmaker:use' in access.php
+ * (cosmetic — fixes garbled label on the role definition page). Quiz target banner dismiss button already shipped in v3.16.21.
+ * version.php → 202603251300.
  *
- * AI Quiz Maker v3.16.21 - FIX: "AI Quiz" button appeared twice on the quiz edit page. Root cause: two hook callbacks both called js_call_amd('local_aiquizmaker/quizbutton', 'init') — before_standard_head_html_generation and before_footer_html_generation. Moodle does not deduplicate js_call_amd calls, so quizbutton.init() ran twice and inserted the button twice. Fix: removed the before_standard_head_html_generation entry from db/hooks.php. Only the footer hook is retained — the DOM and AMD loader are fully ready at that point. version.php → 202603251200.
+ * AI Quiz Maker v3.16.21 - FIX: "AI Quiz" button appeared twice on the quiz edit page. Root cause: two hook callbacks both
+ * called js_call_amd('local_aiquizmaker/quizbutton', 'init') — before_standard_head_html_generation and
+ * before_footer_html_generation. Moodle does not deduplicate js_call_amd calls, so quizbutton.init() ran twice and inserted the
+ * button twice. Fix: removed the before_standard_head_html_generation entry from db/hooks.php. Only the footer hook is retained
+ * — the DOM and AMD loader are fully ready at that point. version.php → 202603251200.
  *
- * AI Quiz Maker v3.16.20 - FIX: "Add to Quiz" still failing on Moodle 4.4+ despite v3.16.17 fix. Root causes: (H1) require_once('locallib.php') fatally errored on Moodle 4.4+ where locallib.php was removed (MDL-76897) — now guarded with file_exists(). (H2) question_get_default_category() guarded with function_exists(); three-stage fallback: API → DB lookup → create category. (H3) The Moodle 4.4+ fallback used $structure->add_question() which does not exist on \mod_quiz\structure — replaced with new aiquizmaker_quiz_add_slot() helper that directly inserts into quiz_slots + question_references + quiz_sections (fully Moodle 4.4+ compatible without any quiz_settings API). (H4) Sumgrades recomputation wrapped in try/catch with method_exists guards — failure is now non-fatal (questions are still inserted). version.php → 202603251100.
+ * AI Quiz Maker v3.16.20 - FIX: "Add to Quiz" still failing on Moodle 4.4+ despite v3.16.17 fix. Root causes: (H1)
+ * require_once('locallib.php') fatally errored on Moodle 4.4+ where locallib.php was removed (MDL-76897) — now guarded with
+ * file_exists(). (H2) question_get_default_category() guarded with function_exists(); three-stage fallback: API → DB lookup →
+ * create category. (H3) The Moodle 4.4+ fallback used $structure->add_question() which does not exist on \mod_quiz\structure —
+ * replaced with new aiquizmaker_quiz_add_slot() helper that directly inserts into quiz_slots + question_references +
+ * quiz_sections (fully Moodle 4.4+ compatible without any quiz_settings API). (H4) Sumgrades recomputation wrapped in try/catch
+ * with method_exists guards — failure is now non-fatal (questions are still inserted). version.php → 202603251100.
  *
- * AI Quiz Maker v3.16.19 - FIX: Gapselect questions displayed "Essay" badge and "Marking Rubric" body — two bugs: (1) typeBadgeMap in buildQuestionCard was missing 'gapselect', so it fell through to the 'Essay' default label; (2) the type-specific body switch also had no gapselect branch, so the card fell into the essay rubric renderer. Fixed: added 'gapselect' → 'Select Missing Words' to typeBadgeMap; added gapselect card body renderer that shows [[n]] → correct answer (green) + distractors (grey italic) for each gap group. New CSS: aiquizmaker-gap-groups-preview, aiquizmaker-gap-preview-row, aiquizmaker-gap-preview-num (purple monospace), aiquizmaker-gap-preview-correct (green badge), aiquizmaker-gap-preview-distractors. version.php → 202603251000.
+ * AI Quiz Maker v3.16.19 - FIX: Gapselect questions displayed "Essay" badge and "Marking Rubric" body — two bugs: (1)
+ * typeBadgeMap in buildQuestionCard was missing 'gapselect', so it fell through to the 'Essay' default label; (2) the
+ * type-specific body switch also had no gapselect branch, so the card fell into the essay rubric renderer. Fixed: added
+ * 'gapselect' → 'Select Missing Words' to typeBadgeMap; added gapselect card body renderer that shows [[n]] → correct answer
+ * (green) + distractors (grey italic) for each gap group. New CSS: aiquizmaker-gap-groups-preview, aiquizmaker-gap-preview-row,
+ * aiquizmaker-gap-preview-num (purple monospace), aiquizmaker-gap-preview-correct (green badge),
+ * aiquizmaker-gap-preview-distractors. version.php → 202603251000.
  *
- * AI Quiz Maker v3.16.18 - UX: Type-aware question edit modal. Previously the edit modal showed only "Question Text + Rubric Criteria" for ALL question types — rendering it useless for MCQ, True/False, Matching, Gapselect and Short Answer questions. The modal now branches on moodleQuestionType and shows the correct fields for each type: MCQ → editable answer choices with radio button to select correct answer, add/remove choices, explanation textarea; True/False → correct answer radio (True/False), per-answer feedback inputs, explanation; Matching → add/remove term→answer pairs; Gapselect → sentence with [[n]] placeholders, per-gap group option editors with correct/distractor badges, add/remove distractors, general feedback; Short Answer → add/remove accepted answers list, explanation. saveQuestionEdit now reads back the type-specific fields and writes them to the question object before rebuilding the card. New CSS: aiquizmaker-edit-choice-row, aiquizmaker-tf-options, aiquizmaker-edit-pair-row, aiquizmaker-edit-gap-group, aiquizmaker-edit-answer-row, field-hint, dark-mode variants. Also added escapeAttr() helper to prevent XSS in attribute values. version.php → 202603250900.
+ * AI Quiz Maker v3.16.18 - UX: Type-aware question edit modal. Previously the edit modal showed only "Question Text + Rubric
+ * Criteria" for ALL question types — rendering it useless for MCQ, True/False, Matching, Gapselect and Short Answer questions.
+ * The modal now branches on moodleQuestionType and shows the correct fields for each type: MCQ → editable answer choices with
+ * radio button to select correct answer, add/remove choices, explanation textarea; True/False → correct answer radio
+ * (True/False), per-answer feedback inputs, explanation; Matching → add/remove term→answer pairs; Gapselect → sentence with
+ * [[n]] placeholders, per-gap group option editors with correct/distractor badges, add/remove distractors, general feedback;
+ * Short Answer → add/remove accepted answers list, explanation. saveQuestionEdit now reads back the type-specific fields and
+ * writes them to the question object before rebuilding the card. New CSS: aiquizmaker-edit-choice-row, aiquizmaker-tf-options,
+ * aiquizmaker-edit-pair-row, aiquizmaker-edit-gap-group, aiquizmaker-edit-answer-row, field-hint, dark-mode variants. Also
+ * added escapeAttr() helper to prevent XSS in attribute values. version.php → 202603250900.
  *
- * AI Quiz Maker v3.16.17 - FIX "Add to Quiz" button silent failure: Moodle's start_delegated_transaction()->rollback() re-throws the exception, which turned any single-question failure into a total abort of all 26 questions. Removed per-question delegated transactions from both addtoquiz and createquestions action loops — aiquizmaker_create_question() already returns false on internal failure (sufficient isolation). Changed all inner and outer catch(Exception) blocks to catch(\Throwable) so PHP 7+ Error objects (e.g. calling undefined or deprecated quiz functions) are properly caught and surfaced as per-question errors instead of crashing the entire operation. Added function_exists('quiz_add_quiz_question') guard with Moodle 4.4+ fallback via quiz_settings::create()->get_structure()->add_question(). version.php → 202603250800.
+ * AI Quiz Maker v3.16.17 - FIX "Add to Quiz" button silent failure: Moodle's start_delegated_transaction()->rollback()
+ * re-throws the exception, which turned any single-question failure into a total abort of all 26 questions. Removed
+ * per-question delegated transactions from both addtoquiz and createquestions action loops — aiquizmaker_create_question()
+ * already returns false on internal failure (sufficient isolation). Changed all inner and outer catch(Exception) blocks to
+ * catch(\Throwable) so PHP 7+ Error objects (e.g. calling undefined or deprecated quiz functions) are properly caught and
+ * surfaced as per-question errors instead of crashing the entire operation. Added function_exists('quiz_add_quiz_question')
+ * guard with Moodle 4.4+ fallback via quiz_settings::create()->get_structure()->add_question(). version.php → 202603250800.
  *
- * AI Quiz Maker v3.16.16 - RENAME: Full rename from local_essaymaker to local_aiquizmaker. All file names, folder names, PHP namespaces, AMD modules (essaymaker.js→aiquizmaker.js), lang file (local_essaymaker.php→local_aiquizmaker.php), CSS class prefixes (essaymaker-→aiquizmaker-), capabilities, API routes (/api/essaymaker-settings→/api/aiquizmaker-settings), download path, install path, and display strings updated throughout. No functional changes. version.php → 202603250700.
+ * AI Quiz Maker v3.16.16 - RENAME: Full rename from local_essaymaker to local_aiquizmaker. All file names, folder names, PHP
+ * namespaces, AMD modules (essaymaker.js→aiquizmaker.js), lang file (local_essaymaker.php→local_aiquizmaker.php), CSS class
+ * prefixes (essaymaker-→aiquizmaker-), capabilities, API routes (/api/essaymaker-settings→/api/aiquizmaker-settings), download
+ * path, install path, and display strings updated throughout. No functional changes. version.php → 202603250700.
  *
- * AI Quiz Maker v3.16.15 - MAJOR BUG FIX RELEASE (50-item audit): All 50 identified bugs causing self-marking questions (MCQ, T/F, matching, gapselect, shortanswer) to not display or auto-mark correctly in Moodle quizzes. Groups: (A) DB format fields — MCQ answerformat/feedbackformat FORMAT_PLAIN→FORMAT_HTML, T/F feedbackformat FORMAT_PLAIN→FORMAT_MOODLE, Matching subquestiontextformat FORMAT_PLAIN→FORMAT_HTML, Shortanswer answerformat FORMAT_PLAIN→FORMAT_MOODLE + feedbackformat FORMAT_PLAIN→FORMAT_HTML. (B) Guards — MCQ empty choices guard + rollback, matching filter empty pairs, shortanswer filter empty answers + guard + rollback, gapselect placeholder sequential validation. (C) question_bank_entry — timecreated/timemodified/createdby/modifiedby audit fields, cached table_exists(), next version number. (D) XML format — T/F True/False→true/false + format=moodle_auto_format, MCQ/matching remove double-encoding inside CDATA, shortanswer format=moodle_auto_format (was format=html which broke answer comparison), gapselect shortname double-encoding removed, all XML guard/filter blocks. (E) Sanitisation pipeline — format_text(FORMAT_PLAIN)→clean_param(PARAM_TEXT) in all three action blocks (generate/generatefromquestions/regenerate) for all self-marking types; PARAM_ALPHA→PARAM_ALPHANUMEXT for moodleQuestionType in generate action. (F) addtoquiz — per-question DB transaction, collect+return skip reasons, JS surface errors to teacher, top category as parent in auto-create, guard recompute_quiz_sumgrades when addedcount=0. (G) MCQ — dynamic penalty round(1/(n-1),7), multi-answer detection from choices, shownumcorrect for multi-answer, criteriaref in XML, no-correct fallback in XML. (H) Shortanswer — all accepted answers get Correct! feedback in both DB and XML. (I) Cross-cutting — T/F XML format=moodle_auto_format standardised, lang string auto_category_info added. version.php → 202603250600.
+ * AI Quiz Maker v3.16.15 - MAJOR BUG FIX RELEASE (50-item audit): All 50 identified bugs causing self-marking questions (MCQ,
+ * T/F, matching, gapselect, shortanswer) to not display or auto-mark correctly in Moodle quizzes. Groups: (A) DB format fields
+ * — MCQ answerformat/feedbackformat FORMAT_PLAIN→FORMAT_HTML, T/F feedbackformat FORMAT_PLAIN→FORMAT_MOODLE, Matching
+ * subquestiontextformat FORMAT_PLAIN→FORMAT_HTML, Shortanswer answerformat FORMAT_PLAIN→FORMAT_MOODLE + feedbackformat
+ * FORMAT_PLAIN→FORMAT_HTML. (B) Guards — MCQ empty choices guard + rollback, matching filter empty pairs, shortanswer filter
+ * empty answers + guard + rollback, gapselect placeholder sequential validation. (C) question_bank_entry —
+ * timecreated/timemodified/createdby/modifiedby audit fields, cached table_exists(), next version number. (D) XML format — T/F
+ * True/False→true/false + format=moodle_auto_format, MCQ/matching remove double-encoding inside CDATA, shortanswer
+ * format=moodle_auto_format (was format=html which broke answer comparison), gapselect shortname double-encoding removed, all
+ * XML guard/filter blocks. (E) Sanitisation pipeline — format_text(FORMAT_PLAIN)→clean_param(PARAM_TEXT) in all three action
+ * blocks (generate/generatefromquestions/regenerate) for all self-marking types; PARAM_ALPHA→PARAM_ALPHANUMEXT for
+ * moodleQuestionType in generate action. (F) addtoquiz — per-question DB transaction, collect+return skip reasons, JS surface
+ * errors to teacher, top category as parent in auto-create, guard recompute_quiz_sumgrades when addedcount=0. (G) MCQ — dynamic
+ * penalty round(1/(n-1),7), multi-answer detection from choices, shownumcorrect for multi-answer, criteriaref in XML,
+ * no-correct fallback in XML. (H) Shortanswer — all accepted answers get Correct! feedback in both DB and XML. (I)
+ * Cross-cutting — T/F XML format=moodle_auto_format standardised, lang string auto_category_info added. version.php →
+ * 202603250600.
  *
- * AI Quiz Maker v3.16.14 - CRITICAL FIX: gapselect DB creator used completely wrong storage convention — verified against Moodle MOODLE_403_STABLE source. Options table was 'qtype_gapselect_options' — correct is 'question_gapselect'. fraction was (float)$groupnum — correct is 0 for ALL answers. feedback was '' — correct is (string)$groupnum (group number). answerformat was FORMAT_PLAIN — correct is FORMAT_HTML. feedbackformat was FORMAT_HTML — correct is 0 (FORMAT_MOODLE). Orphan cleanup table also corrected. Without these fixes every gapselect question saved to DB was broken — dropdowns had no group mapping. XML export unaffected. version.php → 202603250500.
+ * AI Quiz Maker v3.16.14 - CRITICAL FIX: gapselect DB creator used completely wrong storage convention — verified against
+ * Moodle MOODLE_403_STABLE source. Options table was 'qtype_gapselect_options' — correct is 'question_gapselect'. fraction was
+ * (float)$groupnum — correct is 0 for ALL answers. feedback was '' — correct is (string)$groupnum (group number). answerformat
+ * was FORMAT_PLAIN — correct is FORMAT_HTML. feedbackformat was FORMAT_HTML — correct is 0 (FORMAT_MOODLE). Orphan cleanup
+ * table also corrected. Without these fixes every gapselect question saved to DB was broken — dropdowns had no group mapping.
+ * XML export unaffected. version.php → 202603250500.
  *
- * AI Quiz Maker v3.16.13 - FIX: Three audit findings resolved. (1) gapselect DB creator orphan-question bug: if every selectOptions group had < 2 choices and was skipped, an empty question was committed to the DB — now the qtype_gapselect_options and question records are cleaned up and the creator returns false. (2) System prompt contamination for non-essay types: VET and academic system prompts contained essay-specific SELF-CHECK rules ("Confirm only one questionFormat per question", "Confirm wordCount aligns to the chosen format band") and a NON-NEGOTIABLE RULE ("Select exactly ONE questionFormat per question") that bled into MCQ/T/F/matching/gapselect/shortanswer AI calls — removed from both system prompts; the essay user-prompt enforces these rules for essay types. (3) Same essay-specific NON-NEGOTIABLE removed from academic system prompt. version.php → 202603250400.
+ * AI Quiz Maker v3.16.13 - FIX: Three audit findings resolved. (1) gapselect DB creator orphan-question bug: if every
+ * selectOptions group had < 2 choices and was skipped, an empty question was committed to the DB — now the
+ * qtype_gapselect_options and question records are cleaned up and the creator returns false. (2) System prompt contamination
+ * for non-essay types: VET and academic system prompts contained essay-specific SELF-CHECK rules ("Confirm only one
+ * questionFormat per question", "Confirm wordCount aligns to the chosen format band") and a NON-NEGOTIABLE RULE ("Select
+ * exactly ONE questionFormat per question") that bled into MCQ/T/F/matching/gapselect/shortanswer AI calls — removed from both
+ * system prompts; the essay user-prompt enforces these rules for essay types. (3) Same essay-specific NON-NEGOTIABLE removed
+ * from academic system prompt. version.php → 202603250400.
  *
- * AI Quiz Maker v3.16.11 - NEW: "Select Missing Words" (gapselect) question type. Students select the correct word from a dropdown embedded in a sentence — auto-marked by Moodle. Added in full pipeline: index.php checkbox (value=gapselect), lang strings mtype_gapselect / mtype_gapselect_tip, aiquizmaker_create_gapselect_question() writing to qtype_gapselect_options + question_answers, aiquizmaker_xml_gapselect_block() for XML export with <selectoption> elements, gapselect case in both switch statements (aiquizmaker_create_question + aiquizmaker_generate_moodle_xml), gapselect added to all three allowedtypes arrays, sanitisation block for selectOptions in the generate action, gapselect format spec in server AI prompt with [[n]] placeholder syntax and selectOptions array structure, gapselect branch in /api/generate-from-questions server route. Retained shortanswer (fill-in-the-blank, type answer) as a separate type. version.php → 202603250200.
+ * AI Quiz Maker v3.16.11 - NEW: "Select Missing Words" (gapselect) question type. Students select the correct word from a
+ * dropdown embedded in a sentence — auto-marked by Moodle. Added in full pipeline: index.php checkbox (value=gapselect), lang
+ * strings mtype_gapselect / mtype_gapselect_tip, aiquizmaker_create_gapselect_question() writing to qtype_gapselect_options +
+ * question_answers, aiquizmaker_xml_gapselect_block() for XML export with <selectoption> elements, gapselect case in both
+ * switch statements (aiquizmaker_create_question + aiquizmaker_generate_moodle_xml), gapselect added to all three allowedtypes
+ * arrays, sanitisation block for selectOptions in the generate action, gapselect format spec in server AI prompt with [[n]]
+ * placeholder syntax and selectOptions array structure, gapselect branch in /api/generate-from-questions server route. Retained
+ * shortanswer (fill-in-the-blank, type answer) as a separate type. version.php → 202603250200.
  *
- * AI Quiz Maker v3.16.10 - FIX: MCQ, True/False, Matching, and Short Answer question types were never generated in "Use My Own Questions" mode. Root causes: (1) generateFromOwnQuestions() in essaymaker.js omitted moodleQuestionTypes from the AJAX payload — server always received default ["essay"]; (2) ajax.php generatefromquestions action never read or forwarded moodleQuestionTypes in the API payload; (3) server /api/generate-from-questions route did not accept moodleQuestionTypes and hardcoded moodleQuestionType="essay" on every result. Fixes: moodleQuestionTypes now sent from JS → PHP → API server; server builds type-specific AI prompts (multichoice with 4 choices, truefalse with statement + feedback, matching with 4 pairs, shortanswer with accepted answers); types distributed round-robin across questions. ChatGPT Prompt Helper updated: removed erroneous "not multiple choice, not fill-in-the-blank" rule, now reads selected question types and reflects them in the prompt TASK and QUESTION QUALITY sections. version.php → 202603250100.
+ * AI Quiz Maker v3.16.10 - FIX: MCQ, True/False, Matching, and Short Answer question types were never generated in "Use My Own
+ * Questions" mode. Root causes: (1) generateFromOwnQuestions() in essaymaker.js omitted moodleQuestionTypes from the AJAX
+ * payload — server always received default ["essay"]; (2) ajax.php generatefromquestions action never read or forwarded
+ * moodleQuestionTypes in the API payload; (3) server /api/generate-from-questions route did not accept moodleQuestionTypes and
+ * hardcoded moodleQuestionType="essay" on every result. Fixes: moodleQuestionTypes now sent from JS → PHP → API server; server
+ * builds type-specific AI prompts (multichoice with 4 choices, truefalse with statement + feedback, matching with 4 pairs,
+ * shortanswer with accepted answers); types distributed round-robin across questions. ChatGPT Prompt Helper updated: removed
+ * erroneous "not multiple choice, not fill-in-the-blank" rule, now reads selected question types and reflects them in the
+ * prompt TASK and QUESTION QUALITY sections. version.php → 202603250100.
  *
- * AI Quiz Maker v3.16.9 - UX: Number of questions in ChatGPT Prompt Helper now supports 1–50 (individual options) instead of the previous limited set [3,5,8,10,15,20,30,50]. Default remains 10. version.php → 202603242100.
+ * AI Quiz Maker v3.16.9 - UX: Number of questions in ChatGPT Prompt Helper now supports 1–50 (individual options) instead of
+ * the previous limited set [3,5,8,10,15,20,30,50]. Default remains 10. version.php → 202603242100.
  *
- * AI Quiz Maker v3.16.8 - FIX: Question type selector was broken — only Essay questions were ever generated regardless of which types the teacher checked. Root cause: essaymaker.js getMoodleQuestionTypes() used the wrong CSS class (.aiquizmaker-moodle-qtype-checkbox) while index.php renders checkboxes with class .aiquizmaker-qtype-check — a complete mismatch meaning zero checkboxes were ever read, fallback ['essay'] always fired. Fix: corrected selector to .aiquizmaker-qtype-check. Also fixed regenerate action: now preserves the original question's type (moodleQuestionType) when regenerating, and ajax.php regenerate action now accepts, whitelists, and forwards moodleQuestionTypes to the AI server. version.php → 202603242000.
+ * AI Quiz Maker v3.16.8 - FIX: Question type selector was broken — only Essay questions were ever generated regardless of which
+ * types the teacher checked. Root cause: essaymaker.js getMoodleQuestionTypes() used the wrong CSS class
+ * (.aiquizmaker-moodle-qtype-checkbox) while index.php renders checkboxes with class .aiquizmaker-qtype-check — a complete
+ * mismatch meaning zero checkboxes were ever read, fallback ['essay'] always fired. Fix: corrected selector to
+ * .aiquizmaker-qtype-check. Also fixed regenerate action: now preserves the original question's type (moodleQuestionType) when
+ * regenerating, and ajax.php regenerate action now accepts, whitelists, and forwards moodleQuestionTypes to the AI server.
+ * version.php → 202603242000.
  *
- * AI Quiz Maker v3.16.7 - FIX: Five bugs fixed from v3.16.0–v3.16.5 audit: (1) PARAM_ALPHANUMEXT on educationLevel silently stripped spaces, corrupting "Certificate IV" etc — replaced with clean_param PARAM_TEXT in all three actions (generatefromquestions, generatefromquestions 2nd, regenerate); (2) Community Services missing from PHP fallback industries list — added after Health Care & Social Assistance; (3) savesettings used PARAM_RAW with no sanitisation — now uses clean_param PARAM_TEXT capped at 5000 chars; (4) savesettings bypassed aiquizmaker_fetch() — refactored to use unified HTTP wrapper; (5) isHeadingLine() false-positived on question text ending with colon (e.g. "List three factors that contribute to the following:") — imperative verb guard added. version.php → 202603241800.  // pipeline-ignore: PARAM_RAW - historic release note, not code.
+ * AI Quiz Maker v3.16.7 - FIX: Five bugs fixed from v3.16.0–v3.16.5 audit: (1) PARAM_ALPHANUMEXT on educationLevel silently
+ * stripped spaces, corrupting "Certificate IV" etc — replaced with clean_param PARAM_TEXT in all three actions
+ * (generatefromquestions, generatefromquestions 2nd, regenerate); (2) Community Services missing from PHP fallback industries
+ * list — added after Health Care & Social Assistance; (3) savesettings used a raw param with no sanitisation — now uses
+ * clean_param PARAM_TEXT capped at 5000 chars; (4) savesettings bypassed aiquizmaker_fetch() — refactored to use unified HTTP
+ * wrapper; (5) isHeadingLine() false-positived on question text ending with colon (e.g. "List three factors that contribute to
+ * the following:") — imperative verb guard added. version.php → 202603241800.  // pipeline-ignore: PARAM_RAW - historic release
+ * note, not code.
  *
  * AI Quiz Maker v3.16.6 - VERSION BUMP: Routine release packaging. version.php → 202603241700.
  *
- * AI Quiz Maker v3.16.5 - NEW: ChatGPT Prompt Helper — collapsible panel in "Use My Own Questions" mode. Generates a precision-crafted ChatGPT prompt covering question format, Moodle description cards (Part A/B/C section headings with colon syntax), Model Response blocks, blank-line separation rules, and output constraints. Options: topic, question count (3–50), education level (Cert II → Postgraduate), include model responses toggle, include section headings toggle. Copy-to-clipboard button with confirmation feedback. version.php → 202603241600.
+ * AI Quiz Maker v3.16.5 - NEW: ChatGPT Prompt Helper — collapsible panel in "Use My Own Questions" mode. Generates a
+ * precision-crafted ChatGPT prompt covering question format, Moodle description cards (Part A/B/C section headings with colon
+ * syntax), Model Response blocks, blank-line separation rules, and output constraints. Options: topic, question count (3–50),
+ * education level (Cert II → Postgraduate), include model responses toggle, include section headings toggle. Copy-to-clipboard
+ * button with confirmation feedback. version.php → 202603241600.
  *
  * AI Quiz Maker v3.16.4 - VERSION BUMP: Routine release packaging. version.php → 202603241500.
  *
- * AI Quiz Maker v3.16.3 - NEW: Model Response support in "Use My Own Questions" mode. Paste a "Model Response:" heading under any question, then paste the expected answer. The AI uses the teacher's model answer as the sample answer (polishes grammar/clarity only) and derives rubric criteria directly from its content. Backward compatible — questions without a Model Response block behave as before. version.php → 202603241400.
+ * AI Quiz Maker v3.16.3 - NEW: Model Response support in "Use My Own Questions" mode. Paste a "Model Response:" heading under
+ * any question, then paste the expected answer. The AI uses the teacher's model answer as the sample answer (polishes
+ * grammar/clarity only) and derives rubric criteria directly from its content. Backward compatible — questions without a Model
+ * Response block behave as before. version.php → 202603241400.
  *
  * AI Quiz Maker v3.16.2 - VERSION BUMP: Renamed plugin button label from "AI Quiz Maker" to "AI Quiz". version.php → 202603241300.
  *
- * AI Quiz Maker v3.16.1 - ENHANCEMENT: Added dedicated "Community Services" industry with 6 job levels and 50+ role titles covering disability support, aged care, child care, youth work, family services, mental health, drug & alcohol, housing, and community development. Also expanded Health Care & Social Assistance with additional clinical and allied health roles. Community Services now appears in the industry dropdown between Health Care and Arts & Recreation. version.php → 202603241200.
+ * AI Quiz Maker v3.16.1 - ENHANCEMENT: Added dedicated "Community Services" industry with 6 job levels and 50+ role titles
+ * covering disability support, aged care, child care, youth work, family services, mental health, drug & alcohol, housing, and
+ * community development. Also expanded Health Care & Social Assistance with additional clinical and allied health roles.
+ * Community Services now appears in the industry dropdown between Health Care and Arts & Recreation. version.php →
+ * 202603241200.
  *
- * AI Quiz Maker v3.16.0 - NEW: "Use My Own Questions" mode — teachers paste pre-written questions (one per line) and the AI generates a professional marking rubric, sample answer, and grader information for each. Mode toggle tabs at the top of the form switch between "Generate from Criteria" and "Use My Own Questions". New /api/generate-from-questions endpoint. 1 credit per question. version.php → 202603240900.
+ * AI Quiz Maker v3.16.0 - NEW: "Use My Own Questions" mode — teachers paste pre-written questions (one per line) and the AI
+ * generates a professional marking rubric, sample answer, and grader information for each. Mode toggle tabs at the top of the
+ * form switch between "Generate from Criteria" and "Use My Own Questions". New /api/generate-from-questions endpoint. 1 credit
+ * per question. version.php → 202603240900.
  *
  * v3.15.2: VERSION BUMP — Routine release packaging. version.php → 202603231502.
- * v3.14.15: FIX BUG-EM-ADDTOQUIZ-STATIC — "Add to Quiz" threw fatal PHP error on Moodle 4.2+: "Non-static method mod_quiz\grade_calculator::recompute_quiz_sumgrades() cannot be called statically". Root cause: v3.14.13 called recompute_quiz_sumgrades() via :: (static). Fix: obtain instance via quiz_settings::create($quiz->id)->get_grade_calculator() then call ->recompute_quiz_sumgrades() as an instance method. Falls back to quiz_update_sumgrades() on Moodle < 4.2. version.php → 202603191006.
+ * v3.14.15: FIX BUG-EM-ADDTOQUIZ-STATIC — "Add to Quiz" threw fatal PHP error on Moodle 4.2+: "Non-static method
+ * mod_quiz\grade_calculator::recompute_quiz_sumgrades() cannot be called statically". Root cause: v3.14.13 called
+ * recompute_quiz_sumgrades() via :: (static). Fix: obtain instance via quiz_settings::create($quiz->id)->get_grade_calculator()
+ * then call ->recompute_quiz_sumgrades() as an instance method. Falls back to quiz_update_sumgrades() on Moodle < 4.2.
+ * version.php → 202603191006.
  * v3.14.14: VERSION BUMP — Clean release packaging. version.php → 202603191005.
  * v3.14.13: FIX — "Add to Quiz" deprecation fix attempt for Moodle 4.2+ (superseded by v3.14.15 — static call was incorrect).
- * v3.14.12: ENHANCEMENT — Job Level field now uses multi-select checkboxes (tick multiple levels for a mixed-level cohort). Job Title / Role field now uses a searchable scrollable checkbox panel showing all roles for the selected industry and levels, with Select All / Clear All controls and a custom free-text input for unlisted roles. All 19 industries × 6 levels fully covered.
- * v3.14.11: NEW FEATURE — "Extract Criteria" button in the Paste Learning Content section. Teachers paste a unit of competency or any learning material and click "Extract Criteria" to have the AI automatically pull all assessable performance criteria and knowledge evidence into the criteria rows. Powered by GPT-4o-mini via /api/extract-criteria. Both VET and Academic prompts. The pasted content also continues to serve as source context during generation.
- * v3.14.10: NEW FEATURE — Added "Paste Learning Content" textarea so teachers can paste source material (unit notes, training package content, legislation, etc.) to give the AI context when generating questions. Works alongside the criteria section. Both the generate and regenerate actions pass pastedContent to the API, which injects it as a SOURCE CONTENT block into the AI prompt.
+ * v3.14.12: ENHANCEMENT — Job Level field now uses multi-select checkboxes (tick multiple levels for a mixed-level cohort). Job
+ * Title / Role field now uses a searchable scrollable checkbox panel showing all roles for the selected industry and levels,
+ * with Select All / Clear All controls and a custom free-text input for unlisted roles. All 19 industries × 6 levels fully
+ * covered.
+ * v3.14.11: NEW FEATURE — "Extract Criteria" button in the Paste Learning Content section. Teachers paste a unit of competency
+ * or any learning material and click "Extract Criteria" to have the AI automatically pull all assessable performance criteria
+ * and knowledge evidence into the criteria rows. Powered by GPT-4o-mini via /api/extract-criteria. Both VET and Academic
+ * prompts. The pasted content also continues to serve as source context during generation.
+ * v3.14.10: NEW FEATURE — Added "Paste Learning Content" textarea so teachers can paste source material (unit notes, training
+ * package content, legislation, etc.) to give the AI context when generating questions. Works alongside the criteria section.
+ * Both the generate and regenerate actions pass pastedContent to the API, which injects it as a SOURCE CONTENT block into the
+ * AI prompt.
  * v3.16.66: BUG FIX (BUG-GS-GROUPNUM): Gapselect group numbering now jumps by 3 (gi*3+1) so
  *   each gap gets its own group (each gap has 3 distractors + 1 correct = 4 choices mapped to
  *   one group). Previously sequential numbering caused all gaps to pull from the same group.
@@ -424,10 +609,13 @@
  *   UX: Removed the redundant "Section Heading" label text from the description card preview
  *   (the "Description" badge already identifies the card type). AMD only. version.php → 2026041700068.
  *
- * v3.14.9: SESSION LOCK FIX — Added \core\session\manager::write_close() after auth checks to prevent blocking concurrent requests during AI generation.
+ * v3.14.9: SESSION LOCK FIX — Added \core\session\manager::write_close() after auth checks to prevent blocking concurrent
+ * requests during AI generation.
  * v3.14.8: FIX: Added missing lang string for essaymaker:use capability - fixes Moodle role definition page error
- * v3.14.7: LIVE TEST VERIFIED - HLTAID009 CPR generation confirmed: 4 questions (short essay + scenario), rubrics with 4-5 criteria, sample answers 94-108 words
- * v3.14.6: Prompt engine rewrite - ChatGPT-recommended multilingual consistency, banned word enforcement, JSON schema drift elimination, Australian English spelling conventions
+ * v3.14.7: LIVE TEST VERIFIED - HLTAID009 CPR generation confirmed: 4 questions (short essay + scenario), rubrics with 4-5
+ * criteria, sample answers 94-108 words
+ * v3.14.6: Prompt engine rewrite - ChatGPT-recommended multilingual consistency, banned word enforcement, JSON schema drift
+ * elimination, Australian English spelling conventions
  *
  * @package    local_aiquizmaker
  * @copyright  2025 Essay Grader AI
