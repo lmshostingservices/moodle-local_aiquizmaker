@@ -2,6 +2,13 @@
 
 All notable changes to this plugin will be documented in this file.
 
+## [3.17.2] - 2026-12-09
+
+### Changed
+- Questions are now saved through Moodle's own question import (the same importer as Question bank > Import with a Moodle XML file) instead of being written to the question tables one by one. Each question type now saves its own options, versions and bank entries, so questions behave exactly like imported ones on every Moodle version from 4.0 to 5.3. Questions added to a quiz go through Moodle's quiz API, and the quiz's question category is created by Moodle when needed.
+- Questions that are empty or not valid are skipped with a reason, as before.
+- README rewritten: it described an older "AI Essay Maker" version.
+
 ## [3.17.1] - 2026-12-07
 
 ### Changed

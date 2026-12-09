@@ -178,198 +178,6 @@ try {
     }
 
     /**
-     * Safely encode text for HTML output, preserving apostrophes and quotes properly.
-     *
-     * @param string $text The text to encode.
-     * @return string The safely encoded text.
-     */
-    function aiquizmaker_safe_html($text) {
-        // First decode any existing HTML entities to avoid double-encoding.
-        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        // Then encode properly, but use ENT_SUBSTITUTE to handle invalid chars.
-        return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
-    }
-
-    /**
-     * Format structured sample answer into HTML.
-     *
-     * @param mixed $sampleanswer The sample answer (string or array format).
-     * @param array $rubric The rubric array for reference.
-     * @return string Formatted HTML for the sample answer.
-     */
-    function aiquizmaker_format_sample_answer($sampleanswer, $rubric = []) {
-        // If sampleAnswer is a JSON string, decode it first.
-        if (is_string($sampleanswer) && !empty($sampleanswer)) {
-            $trimmed = trim($sampleanswer);
-            if (strpos($trimmed, '[') === 0 || strpos($trimmed, '{') === 0) {
-                $decoded = json_decode($sampleanswer, true);
-                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                    $sampleanswer = $decoded;
-                }
-            }
-        }
-
-        // Handle new structured format (array of criteria with responses).
-        if (is_array($sampleanswer) && isset($sampleanswer[0])) {
-            $html = '<div class="aiquizmaker-sample-answer">';
-            foreach ($sampleanswer as $index => $item) {
-                $marks = isset($item['marks']) ? (int)$item['marks'] : 1;
-                $response = isset($item['response']) ? $item['response'] : '';
-                $marktext = $marks === 1 ? '1 mark' : $marks . ' marks';
-
-                // Get the matching rubric description if available.
-                $rubricdesc = '';
-                if (isset($rubric[$index]) && isset($rubric[$index]['description'])) {
-                    $rubricdesc = $rubric[$index]['description'];
-                }
-
-                $html .= '<div style="margin-bottom: 12px; padding: 8px; background: #f8f9fa; border-left: 3px' .
-                    ' solid #0073aa; border-radius: 4px;">';
-                $html .= '<p style="margin: 0 0 6px 0;"><strong style="color: #0073aa;">' . $marktext . ':</strong>';
-                if ($rubricdesc) {
-                    $html .= ' <em style="color: #666;">' . aiquizmaker_safe_html($rubricdesc) . '</em>';
-                }
-                $html .= '</p>';
-                $html .= '<p style="margin: 0;">' . nl2br(aiquizmaker_safe_html($response)) . '</p>';
-                $html .= '</div>';
-            }
-            $html .= '</div>';
-            return $html;
-        }
-
-        // Handle legacy string format.
-        if (is_string($sampleanswer) && !empty($sampleanswer)) {
-            return '<p>' . nl2br(aiquizmaker_safe_html($sampleanswer)) . '</p>';
-        }
-
-        return '<p><em>No sample answer provided.</em></p>';
-    }
-
-    /**
-     * Create an essay question in Moodle question bank.
-     *
-     * @param array $q The question data from API.
-     * @param int $categoryid The question category ID.
-     * @return int|false The question ID or false on failure.
-     */
-    function aiquizmaker_create_essay_question(array $q, int $categoryid) {
-        global $DB, $USER;
-
-        $rawquestion = isset($q['questionText']) ? $q['questionText'] : '';
-        $rawsample = isset($q['sampleAnswer']) ? $q['sampleAnswer'] : '';
-        $rawcriteria = isset($q['criteriaReference']) ? $q['criteriaReference'] : '';
-        $totalmarks = isset($q['totalMarks']) ? (int)$q['totalMarks'] : 3;
-        $rubric = isset($q['rubric']) ? $q['rubric'] : [];
-
-        // Build rubric text for grader info.
-        $rubrichtml = '';
-        if (isset($q['rubric'])) {
-            if (is_array($q['rubric']) && isset($q['rubric'][0])) {
-                // New array format (dynamic rubric).
-                $rubrichtml = '<ul>';
-                foreach ($q['rubric'] as $r) {
-                    $marks = isset($r['marks']) ? (int)$r['marks'] : 1;
-                    $desc = isset($r['description']) ? $r['description'] : '';
-                    $marktext = $marks === 1 ? '1 mark' : $marks . ' marks';
-                    $rubrichtml .= '<li><strong>' . $marktext . ':</strong> ' . aiquizmaker_safe_html($desc) . '</li>';
-                }
-                $rubrichtml .= '</ul>';
-            } else {
-                // Legacy format.
-                $rubrichtml = '<ul>';
-                if (!empty($q['rubric']['hazard'])) {
-                    $rubrichtml .= '<li><strong>1 mark:</strong> ' . aiquizmaker_safe_html($q['rubric']['hazard']) . '</li>';
-                }
-                if (!empty($q['rubric']['example'])) {
-                    $rubrichtml .= '<li><strong>1 mark:</strong> ' . aiquizmaker_safe_html($q['rubric']['example']) . '</li>';
-                }
-                if (!empty($q['rubric']['control'])) {
-                    $rubrichtml .= '<li><strong>1 mark:</strong> ' . aiquizmaker_safe_html($q['rubric']['control']) . '</li>';
-                }
-                $rubrichtml .= '</ul>';
-            }
-        }
-
-        // Build question text with marking criteria embedded.
-        $markingtext = $totalmarks === 1 ? '1 mark total' : $totalmarks . ' marks total';
-        $questionhtml = '<p>' . nl2br(aiquizmaker_safe_html($rawquestion)) . '</p>';
-        $questionhtml .= '<p><strong>Marking Criteria (' . $markingtext . '):</strong></p>';
-        $questionhtml .= $rubrichtml;
-
-        // Question name: use sequential label 'Q1', 'Q2' etc. when a number is available
-        // (avoids the double-up where both the name column and text column show the same
-        // truncated sentence in the Moodle question bank). Falls back to truncated text
-        // only if no number was injected by the caller.
-        if (isset($q['_qnum'])) {
-            $shortname = 'Q' . (int)$q['_qnum'];
-        } else {
-            $shortname = core_text::substr($rawquestion, 0, 80);
-            if (core_text::strlen($rawquestion) > 80) {
-                $shortname .= '...';
-            }
-        }
-
-        // Build grader info with structured sample answer.
-        $graderinfo = '<p><strong>Criteria Reference:</strong> ' . aiquizmaker_safe_html($rawcriteria) . '</p>';
-        $graderinfo .= '<p><strong>Rubric:</strong></p>' . $rubrichtml;
-        $graderinfo .= '<p><strong>Sample Answer:</strong></p>';
-        $graderinfo .= aiquizmaker_format_sample_answer($rawsample, $rubric);
-
-        // Create the question record.
-        $question = new stdClass();
-        $question->category = $categoryid;
-        $question->parent = 0;
-        $question->name = $shortname;
-        $question->questiontext = $questionhtml;
-        $question->questiontextformat = FORMAT_HTML;
-        $question->generalfeedback = '<p><strong>Sample Answer:</strong></p>'
-            . aiquizmaker_format_sample_answer($rawsample, $rubric);
-        $question->generalfeedbackformat = FORMAT_HTML;
-        $question->defaultmark = $totalmarks;
-        $question->penalty = 0;
-        $question->qtype = 'essay';
-        $question->length = 1;
-        $question->stamp = make_unique_id_code();
-        $question->version = make_unique_id_code();
-        $question->hidden = 0;
-        $question->timecreated = time();
-        $question->timemodified = time();
-        $question->createdby = $USER->id;
-        $question->modifiedby = $USER->id;
-
-        try {
-            // Insert question record.
-            $questionid = $DB->insert_record('question', $question);
-
-            // Insert essay-specific options.
-            $essayoptions = new stdClass();
-            $essayoptions->questionid = $questionid;
-            $essayoptions->responseformat = 'editor';
-            $essayoptions->responserequired = 1;
-            $essayoptions->responsefieldlines = 15;
-            $essayoptions->minwordlimit = null;
-            $essayoptions->maxwordlimit = null;
-            $essayoptions->attachments = 0;
-            $essayoptions->attachmentsrequired = 0;
-            $essayoptions->graderinfo = $graderinfo;
-            $essayoptions->graderinfoformat = FORMAT_HTML;
-            $essayoptions->responsetemplate = '';
-            $essayoptions->responsetemplateformat = FORMAT_HTML;
-            $essayoptions->filetypeslist = null;
-            $essayoptions->maxbytes = 0;
-
-            $DB->insert_record('qtype_essay_options', $essayoptions);
-
-            aiquizmaker_create_question_bank_entry($questionid, $categoryid);
-
-            return $questionid;
-        } catch (\Throwable $e) {
-            debugging('AI Quiz Maker: Failed to create question: ' . $e->getMessage(), DEBUG_DEVELOPER);
-            return false;
-        }
-    }
-
-    /**
      * Format structured sample answer for XML output.
      *
      * @param mixed $sampleanswer The sample answer (string or array format).
@@ -453,339 +261,6 @@ try {
     }
 
     /**
-     * Safely build a short question name for DB (max 80 chars, plain text — no HTML encoding).
-     * Use this for the question.name column which is a plain-text field.
-     *
-     * @param string $text
-     * @return string
-     */
-    function aiquizmaker_shortname_plain(string $text): string {
-        $plain = strip_tags($text);
-        $short = core_text::substr($plain, 0, 80);
-        if (core_text::strlen($plain) > 80) {
-            $short .= '...';
-        }
-        return $short;
-    }
-
-    /**
-     * Insert question_bank_entries and question_versions records (Moodle 4.0+).
-     * C1: Added timecreated, timemodified, createdby, modifiedby to bank entry.
-     * C2: Cached table_exists() to avoid N schema queries in bulk operations.
-     * C3: Use next version number rather than hardcoding 1.
-     *
-     * @param int $questionid
-     * @param int $categoryid
-     */
-    function aiquizmaker_create_question_bank_entry(int $questionid, int $categoryid): void {
-        global $DB, $USER;
-        // C2: Cache table existence checks — avoids repeated schema queries in bulk operations.
-        static $hasqbe = null;
-        static $hasqv  = null;
-        if ($hasqbe === null) {
-            $hasqbe = $DB->get_manager()->table_exists('question_bank_entries');
-        }
-        if (!$hasqbe) {
-            return;
-        }
-        $now = time();
-        $entry = new stdClass();
-        $entry->questioncategoryid = $categoryid;
-        $entry->idnumber           = null;
-        $entry->ownerid            = $USER->id;
-        // C1: Populate audit fields so question bank shows correct owner and creation date.
-        $entry->timecreated  = $now;
-        $entry->timemodified = $now;
-        $entry->createdby    = $USER->id;
-        $entry->modifiedby   = $USER->id;
-        // Some Moodle versions may not have all audit columns — fall back gracefully.
-        try {
-            $entryid = $DB->insert_record('question_bank_entries', $entry);
-        } catch (dml_exception $e) {
-            // Retry without the optional audit columns for older Moodle versions.
-            $entry2 = new stdClass();
-            $entry2->questioncategoryid = $categoryid;
-            $entry2->idnumber           = null;
-            $entry2->ownerid            = $USER->id;
-            $entryid = $DB->insert_record('question_bank_entries', $entry2);
-        }
-        if ($hasqv === null) {
-            $hasqv = $DB->get_manager()->table_exists('question_versions');
-        }
-        if ($hasqv) {
-            $version = new stdClass();
-            $version->questionbankentryid = $entryid;
-            $version->questionid          = $questionid;
-            // C3: Use next available version number rather than always hardcoding 1.
-            if (function_exists('question_get_next_version_number')) {
-                $version->version = question_get_next_version_number($entryid);
-            } else {
-                $existing = $DB->get_field('question_versions', 'MAX(version)', ['questionbankentryid' => $entryid]);
-                $version->version = $existing ? ((int)$existing + 1) : 1;
-            }
-            $version->status = 'ready';
-            $DB->insert_record('question_versions', $version);
-        }
-    }
-
-    /**
-     * Create a Multiple Choice question in the Moodle question bank.
-     *
-     * @param array $q
-     * @param int $categoryid
-     */
-    function aiquizmaker_create_multichoice_question(array $q, int $categoryid) {
-        global $DB, $USER;
-        $questiontext = isset($q['questionText']) ? $q['questionText'] : '';
-        $choices      = isset($q['choices']) && is_array($q['choices']) ? $q['choices'] : [];
-        $explanation  = isset($q['explanation']) ? $q['explanation'] : '';
-        $genfeedback  = isset($q['generalFeedback']) ? $q['generalFeedback'] : $explanation;
-        $criteriaref  = isset($q['criteriaReference']) ? $q['criteriaReference'] : '';
-
-        /* BUG-QM-CRITERIA-QTEXT-MCQ: criteriaReference was prepended to question text as
-           <p><em>Criteria: ...</em></p>. Students saw the internal assessment criteria at the
-           top of every MCQ question. criteriaReference is teacher/assessment metadata only —
-           it appears in the AI Quiz Maker UI and Criteria Mapping export. It must never be
-           part of the student-facing question body. Removed from $qhtml; stored in idnumber
-           so it is preserved in Moodle's question bank (not visible to students). */
-        $qhtml = '<p>' . nl2br(htmlspecialchars($questiontext)) . '</p>';
-
-        $question = new stdClass();
-        $question->category           = $categoryid;
-        $question->parent             = 0;
-        $question->name               = isset($q['_qnum']) ? 'Q' . (int)$q['_qnum'] : aiquizmaker_shortname_plain($questiontext);
-        $question->questiontext       = $qhtml;
-        $question->questiontextformat = FORMAT_HTML;
-        $question->idnumber           = !empty($criteriaref) ? substr($criteriaref, 0, 100) : null;
-        $question->generalfeedback    = $genfeedback ? '<p>' . nl2br(htmlspecialchars($genfeedback)) . '</p>' : '';
-        $question->generalfeedbackformat = FORMAT_HTML;
-        // G1: Calculate penalty dynamically based on choice count (Moodle formula: 1/(n-1)).
-        $choicecount = count($choices);
-        $mcpenalty = ($choicecount > 1) ? round(1.0 / ($choicecount - 1), 7) : 1.0;
-
-        // G2: Detect multi-answer intent from choices — if more than one choice is correct, allow multiple selection.
-        $correctcount = 0;
-        foreach ($choices as $ch) {
-            if (!empty($ch['isCorrect'])) {
-                $correctcount++;
-            }
-        }
-        $mcsingle = ($correctcount > 1) ? 0 : 1;
-
-        $question->defaultmark        = 1;
-        $question->penalty            = $mcpenalty;
-        $question->qtype              = 'multichoice';
-        $question->length             = 1;
-        $question->stamp              = make_unique_id_code();
-        $question->version            = make_unique_id_code();
-        $question->hidden             = 0;
-        $question->timecreated        = time();
-        $question->timemodified       = time();
-        $question->createdby          = $USER->id;
-        $question->modifiedby         = $USER->id;
-        $questionid = $DB->insert_record('question', $question);
-
-        $mcopts = new stdClass();
-        $mcopts->questionid                      = $questionid;
-        $mcopts->layout                          = 0;
-        $mcopts->single                          = $mcsingle;
-        $mcopts->shuffleanswers                  = 1;
-        $mcopts->answernumbering                 = 'abc';
-        $mcopts->correctfeedback                 = 'Correct!';
-        $mcopts->correctfeedbackformat           = FORMAT_HTML;
-        $mcopts->partiallycorrectfeedback        = 'Partially correct.';
-        $mcopts->partiallycorrectfeedbackformat  = FORMAT_HTML;
-        $mcopts->incorrectfeedback               = 'Incorrect.';
-        $mcopts->incorrectfeedbackformat         = FORMAT_HTML;
-        // G3: Show num correct for multi-answer questions so students know how many to select.
-        $mcopts->shownumcorrect                  = ($mcsingle === 0) ? 1 : 0;
-        $DB->insert_record('qtype_multichoice_options', $mcopts);
-
-        // B1: Guard for empty choices — prevent committing a question with no answer rows.
-        if (empty($choices)) {
-            $DB->delete_records('qtype_multichoice_options', ['questionid' => $questionid]);
-            $DB->delete_records('question', ['id' => $questionid]);
-            return false;
-        }
-
-        $hascorrect = ($correctcount > 0);
-        // Safety: if AI returned no correct answer, mark the first choice correct.
-        $firstcorrectset = false;
-        foreach ($choices as $choice) {
-            $ans = new stdClass();
-            $ans->question      = $questionid;
-            $ans->answer        = isset($choice['text']) ? clean_param($choice['text'], PARAM_TEXT) : '';
-            // A1: Moodle MCQ expects FORMAT_HTML for answer (choice) text.
-            $ans->answerformat  = FORMAT_HTML;
-            if (!$hascorrect && !$firstcorrectset) {
-                $ans->fraction     = 1.0;
-                $firstcorrectset   = true;
-            } else {
-                $ans->fraction     = !empty($choice['isCorrect']) ? 1.0 : 0.0;
-            }
-            $ans->feedback      = isset($choice['feedback']) ? clean_param($choice['feedback'], PARAM_TEXT) : '';
-            // A2: Moodle MCQ expects FORMAT_HTML for choice-level feedback.
-            $ans->feedbackformat = FORMAT_HTML;
-            $DB->insert_record('question_answers', $ans);
-        }
-
-        aiquizmaker_create_question_bank_entry($questionid, $categoryid);
-        return $questionid;
-    }
-
-    /**
-     * Create a True/False question in the Moodle question bank.
-     *
-     * @param array $q
-     * @param int $categoryid
-     */
-    function aiquizmaker_create_truefalse_question(array $q, int $categoryid) {
-        global $DB, $USER;
-        $questiontext  = isset($q['questionText']) ? $q['questionText'] : '';
-        $correctanswer = !empty($q['correctAnswer']);
-        $truefeedback  = isset($q['trueAnswerFeedback']) ? $q['trueAnswerFeedback'] : '';
-        $falsefeedback = isset($q['falseAnswerFeedback']) ? $q['falseAnswerFeedback'] : '';
-        $explanation   = isset($q['explanation']) ? $q['explanation'] : '';
-        $criteriaref   = isset($q['criteriaReference']) ? $q['criteriaReference'] : '';
-
-        /* BUG-QM-CRITERIA-QTEXT-ALLTYPES (TrueFalse): Same root cause as BUG-QM-CRITERIA-QTEXT-MCQ.
-           Criteria injection removed from question body; stored in idnumber instead. */
-        $qhtml = '<p>' . nl2br(htmlspecialchars($questiontext)) . '</p>';
-
-        $question = new stdClass();
-        $question->category           = $categoryid;
-        $question->parent             = 0;
-        $question->name               = isset($q['_qnum']) ? 'Q' . (int)$q['_qnum'] : aiquizmaker_shortname_plain($questiontext);
-        $question->questiontext       = $qhtml;
-        $question->questiontextformat = FORMAT_HTML;
-        $question->idnumber           = !empty($criteriaref) ? substr($criteriaref, 0, 100) : null;
-        $question->generalfeedback    = $explanation ? '<p>' . nl2br(htmlspecialchars($explanation)) . '</p>' : '';
-        $question->generalfeedbackformat = FORMAT_HTML;
-        $question->defaultmark        = 1;
-        $question->penalty            = 1;
-        $question->qtype              = 'truefalse';
-        $question->length             = 1;
-        $question->stamp              = make_unique_id_code();
-        $question->version            = make_unique_id_code();
-        $question->hidden             = 0;
-        $question->timecreated        = time();
-        $question->timemodified       = time();
-        $question->createdby          = $USER->id;
-        $question->modifiedby         = $USER->id;
-        $questionid = $DB->insert_record('question', $question);
-
-        $trueans = new stdClass();
-        $trueans->question      = $questionid;
-        $trueans->answer        = 'true';
-        $trueans->answerformat  = FORMAT_MOODLE;
-        $trueans->fraction      = $correctanswer ? 1.0 : 0.0;
-        $trueans->feedback      = clean_param($truefeedback, PARAM_TEXT);
-        // A5: Moodle T/F stores feedback with FORMAT_MOODLE, not FORMAT_PLAIN.
-        $trueans->feedbackformat = FORMAT_MOODLE;
-        $trueid = $DB->insert_record('question_answers', $trueans);
-
-        $falseans = new stdClass();
-        $falseans->question      = $questionid;
-        $falseans->answer        = 'false';
-        $falseans->answerformat  = FORMAT_MOODLE;
-        $falseans->fraction      = $correctanswer ? 0.0 : 1.0;
-        $falseans->feedback      = clean_param($falsefeedback, PARAM_TEXT);
-        // A5: Moodle T/F stores feedback with FORMAT_MOODLE, not FORMAT_PLAIN.
-        $falseans->feedbackformat = FORMAT_MOODLE;
-        $falseid = $DB->insert_record('question_answers', $falseans);
-
-        $tfopts = new stdClass();
-        $tfopts->question    = $questionid;
-        $tfopts->trueanswer  = $trueid;
-        $tfopts->falseanswer = $falseid;
-        $DB->insert_record('question_truefalse', $tfopts);
-
-        aiquizmaker_create_question_bank_entry($questionid, $categoryid);
-        return $questionid;
-    }
-
-    /**
-     * Create a Matching question in the Moodle question bank.
-     *
-     * @param array $q
-     * @param int $categoryid
-     */
-    function aiquizmaker_create_matching_question(array $q, int $categoryid) {
-        global $DB, $USER;
-        $questiontext = isset($q['questionText']) ? $q['questionText'] : 'Match each term to its correct definition:';
-        $matchpairs   = isset($q['matchPairs']) && is_array($q['matchPairs']) ? $q['matchPairs'] : [];
-        $explanation  = isset($q['explanation']) ? $q['explanation'] : '';
-        $criteriaref  = isset($q['criteriaReference']) ? $q['criteriaReference'] : '';
-        // Require at least 2 pairs to create a valid matching question.
-        if (count($matchpairs) < 2) {
-            return false;
-        }
-        $totalmarks   = count($matchpairs);
-
-        /* BUG-QM-CRITERIA-QTEXT-ALLTYPES (Matching): Same root cause as BUG-QM-CRITERIA-QTEXT-MCQ.
-           Criteria injection removed from question body; stored in idnumber instead. */
-        $qhtml = '<p>' . nl2br(htmlspecialchars($questiontext)) . '</p>';
-
-        $question = new stdClass();
-        $question->category           = $categoryid;
-        $question->parent             = 0;
-        $question->name               = isset($q['_qnum']) ? 'Q' . (int)$q['_qnum'] : aiquizmaker_shortname_plain($questiontext);
-        $question->questiontext       = $qhtml;
-        $question->questiontextformat = FORMAT_HTML;
-        $question->idnumber           = !empty($criteriaref) ? substr($criteriaref, 0, 100) : null;
-        $question->generalfeedback    = $explanation ? '<p>' . nl2br(htmlspecialchars($explanation)) . '</p>' : '';
-        $question->generalfeedbackformat = FORMAT_HTML;
-        $question->defaultmark        = $totalmarks;
-        $question->penalty            = 0;
-        $question->qtype              = 'match';
-        $question->length             = 1;
-        $question->stamp              = make_unique_id_code();
-        $question->version            = make_unique_id_code();
-        $question->hidden             = 0;
-        $question->timecreated        = time();
-        $question->timemodified       = time();
-        $question->createdby          = $USER->id;
-        $question->modifiedby         = $USER->id;
-        $questionid = $DB->insert_record('question', $question);
-
-        $matchopts = new stdClass();
-        $matchopts->questionid                      = $questionid;
-        $matchopts->shuffleanswers                  = 1;
-        $matchopts->correctfeedback                 = 'Well done!';
-        $matchopts->correctfeedbackformat           = FORMAT_HTML;
-        $matchopts->partiallycorrectfeedback        = 'Parts of your response are correct.';
-        $matchopts->partiallycorrectfeedbackformat  = FORMAT_HTML;
-        $matchopts->incorrectfeedback               = 'That is not correct.';
-        $matchopts->incorrectfeedbackformat         = FORMAT_HTML;
-        $matchopts->shownumcorrect                  = 1;
-        $DB->insert_record('qtype_match_options', $matchopts);
-
-        foreach ($matchpairs as $pair) {
-            $subqtext = clean_param(isset($pair['subquestion']) ? $pair['subquestion'] : '', PARAM_TEXT);
-            $subatext = clean_param(isset($pair['subanswer']) ? $pair['subanswer'] : '', PARAM_TEXT);
-            // B5: Skip pairs where either the subquestion or answer is empty — blank rows cause unlabelled dropdowns.
-            if ($subqtext === '' || $subatext === '') {
-                continue;
-            }
-            $sub = new stdClass();
-            // B7: qtype_match_subquestions FK column is 'questionid' (NOT 'question').
-            // Using 'question' caused MySQL non-strict mode to store questionid=0, orphaning all
-            // subquestions — Moodle then showed "This part of the question was deleted after the
-            // attempt was started." Fix: use the correct column name 'questionid'.
-            $sub->questionid        = $questionid;
-            $sub->questiontext      = $subqtext;
-            // A6: Moodle matching renderer calls format_text($sub->questiontext, $sub->questiontextformat) —
-            // FORMAT_HTML is the correct format for stored HTML-safe subquestion text.
-            $sub->questiontextformat = FORMAT_HTML;
-            $sub->answertext        = $subatext;
-            $DB->insert_record('qtype_match_subquestions', $sub);
-        }
-
-        aiquizmaker_create_question_bank_entry($questionid, $categoryid);
-        return $questionid;
-    }
-
-    /**
      * BUG-QM-GAPSELECT-DUPES (v3.16.79) — Deduplicate the choices in a single gapselect group.
      *   Problem: For a "Select Missing Words" blank, the AI occasionally returned the same
      *   word twice within a single selectOptions sub-array (the correct answer repeated, OR
@@ -841,396 +316,79 @@ try {
     }
 
     /**
-     * Create a Select Missing Words (gapselect) question in the Moodle question bank.
-     * The questionText must contain [[n]] placeholders where n is a 1-based group index.
-     * selectOptions is an array of groups: each group is an array of choice strings.
-     * The first choice in each group is the correct answer.
+     * Moodle XML for one question, using the same blocks as the XML download.
      *
-     * @param array $q
-     * @param int $categoryid
+     * @param array $q The question.
+     * @return string The question element.
      */
-    function aiquizmaker_create_gapselect_question(array $q, int $categoryid) {
-        global $DB, $USER;
-        $questiontext = isset($q['questionText']) ? $q['questionText'] : '';
-        $selectoptions = isset($q['selectOptions']) && is_array($q['selectOptions']) ? $q['selectOptions'] : [];
-        $genfeedback   = isset($q['generalFeedback']) ? $q['generalFeedback'] : '';
-        $criteriaref   = isset($q['criteriaReference']) ? $q['criteriaReference'] : '';
-
-        /* BUG-QM-CRITERIA-QTEXT-ALLTYPES (GapSelect): Same root cause as BUG-QM-CRITERIA-QTEXT-MCQ.
-           Criteria injection removed from question body; stored in idnumber instead. */
-        // Build HTML question text — placeholders remain as [[n]] for Moodle renderer.
-        $qhtml = '<p>' . nl2br(htmlspecialchars($questiontext)) . '</p>';
-
-        /* BUG-QM-GAPSELECT-GROUPS: The external AI API may return selectOptions as a 1-based
-           JSON object {"1":[...],"2":[...]} instead of a 0-indexed array [[...],[...]].
-           PHP's json_decode converts numeric-string keys to PHP integer keys (1, 2 not 0, 1).
-           Without normalisation, $groupnum = $groupidx + 1 gives groups 2 and 3 instead of
-           1 and 2 — both [[1]] and [[2]] in the question text then reference empty groups,
-           and Moodle falls back to showing the same non-empty group for every blank,
-           causing all drop-downs to display identical choices.
-           Fix: if keys start at 1 (not 0), re-index to 0-based so $groupidx + 1 is correct. */
-        if (!empty($selectoptions) && !array_key_exists(0, $selectoptions)) {
-            ksort($selectoptions);
-            $selectoptions = array_values($selectoptions);
-        }
-
-        $question = new stdClass();
-        // Validate that placeholder count matches group count.
-        $placeholdercount = preg_match_all('/\[\[\d+\]\]/', $questiontext);
-        if ($placeholdercount === false || $placeholdercount === 0 || count($selectoptions) === 0) {
-            return false;
-        }
-
-        $question->category              = $categoryid;
-        $question->parent                = 0;
-        $question->name                  = isset($q['_qnum']) ? 'Q' . (int)$q['_qnum'] : aiquizmaker_shortname_plain($questiontext);
-        $question->questiontext          = $qhtml;
-        $question->questiontextformat    = FORMAT_HTML;
-        $question->idnumber              = !empty($criteriaref) ? substr($criteriaref, 0, 100) : null;
-        $question->generalfeedback       = $genfeedback ? '<p>' . nl2br(htmlspecialchars($genfeedback)) . '</p>' : '';
-        $question->generalfeedbackformat = FORMAT_HTML;
-        $question->defaultmark           = count($selectoptions);
-        $question->penalty               = 0;
-        $question->qtype                 = 'gapselect';
-        $question->length                = 1;
-        $question->stamp                 = make_unique_id_code();
-        $question->version               = make_unique_id_code();
-        $question->hidden                = 0;
-        $question->timecreated           = time();
-        $question->timemodified          = time();
-        $question->createdby             = $USER->id;
-        $question->modifiedby            = $USER->id;
-        $questionid = $DB->insert_record('question', $question);
-
-        // Moodle core gapselect options table is 'question_gapselect' (= 'question_' . $qtype->name()).
-        // Verified against Moodle MOODLE_403_STABLE question/type/gapselect/questiontypebase.php.
-        $gsopts = new stdClass();
-        $gsopts->questionid                      = $questionid;
-        $gsopts->shuffleanswers                  = 1;
-        $gsopts->correctfeedback                 = 'Well done!';
-        $gsopts->correctfeedbackformat           = FORMAT_HTML;
-        $gsopts->partiallycorrectfeedback        = 'Parts of your response are correct.';
-        $gsopts->partiallycorrectfeedbackformat  = FORMAT_HTML;
-        $gsopts->incorrectfeedback               = 'That is not correct.';
-        $gsopts->incorrectfeedbackformat         = FORMAT_HTML;
-        $gsopts->shownumcorrect                  = 1;
-        $DB->insert_record('question_gapselect', $gsopts);
-
-        // Insert answer choices — each group is a set of options; group number matches [[n]] in question text.
-        // FIX-QM-GAPSELECT-FEEDBACK (v3.16.62): Moodle qtype_gapselect_base stores the GROUP NUMBER
-        // in the FEEDBACK field (not fraction). Moodle's get_question_options() groups answers by
-        // $record->feedback to build the per-blank choice lists.
-        // v3.16.61 incorrectly set fraction=$groupnum and feedback='' — this meant Moodle read every
-        // choice as having feedback='' (empty string = group ''), so all choices appeared in the same
-        // group (Group A/blank 1) regardless of which blank they belonged to. Fixed in v3.16.62.
-        // Correct convention (Moodle MOODLE_403_STABLE qtype_gapselect_base.php):
-        // fraction       = 1.0 for the FIRST choice in each group (correct answer); 0 for distractors.
-        // Moodle's is_correct_response() checks fraction > 0 — if all choices have
-        // fraction=0, no answer is ever graded correct (BUG-QM-GAPSELECT-FRACTION).
-        // feedback       = (string) group number  e.g. '1', '2', '3' — Moodle groups by this value
-        // answerformat   = FORMAT_HTML
-        // feedbackformat = FORMAT_HTML
-        // BUG-QM-GAPSELECT-FRACTION (v3.16.65): v3.16.62 set fraction=0 for ALL choices, which meant
-        // Moodle's is_correct_response() always returned false and students could never earn marks.
-        // Fixed: first choice in each group (the correct answer) now has fraction=1.0.
-        // The first choice in each group is the correct answer (must be inserted first).
-        $answersinserted = 0;
-        // FIX-QM-GAPSELECT-JUMPBY3 (v3.16.65): Derive group numbers from the [[N]] placeholders
-        // in the question text so the answer choices match the correct dropdown regardless of
-        // whether the sentence uses sequential [[1]],[[2]] or any other numbering.
-        preg_match_all('/\[\[(\d+)\]\]/', $questiontext, $phmatches);
-        $placeholdernums = array_map('intval', $phmatches[1] ?? []);
-
-        // FIX-QM-GAPSELECT-COUNT-MISMATCH (v3.16.73): Validate that selectOptions count matches
-        // the number of [[n]] placeholders. A mismatch means either:
-        // A. selectOptions has MORE groups than gaps — extras are silently ignored (safe to truncate).
-        // B. selectOptions has FEWER groups than gaps — some gaps would have no choices, causing
-        // Moodle to emit "Warning: Undefined array key N" on every question render/attempt.
-        // Strategy: truncate extras (case A). Refuse to create (return false) for case B —
-        // better to skip the question and surface it as a "skipped" item than to save broken data.
-        $gapcount = count($placeholdernums);
-        $groupcount = count($selectoptions);
-        if ($gapcount === 0 || $groupcount === 0) {
-            return false;
-        }
-        if ($groupcount > $gapcount) {
-            // More option groups than gaps — trim the excess (they would never be shown).
-            $selectoptions = array_slice($selectoptions, 0, $gapcount);
-            $groupcount    = $gapcount;
-        } else if ($groupcount < $gapcount) {
-            // Fewer option groups than gaps — some gaps would have no choices (Moodle warnings).
-            return false;
-        }
-
-        // BUG-QM-GAPSELECT-DUPES (v3.16.79): Defence-in-depth per-blank deduplication immediately
-        // before writing question_answers rows. If anything upstream missed the dedupe (older AI
-        // payloads, third-party callers) we still avoid writing duplicate dropdown choices to the
-        // Moodle DB. Any group that ends up with fewer than 2 distinct choices after dedupe is
-        // skipped (the existing "if (count($choices) < 2) continue;" guard inside the loop below
-        // will silently drop it — see comment there).
-        $selectoptions = aiquizmaker_dedupe_gapselect_all($selectoptions);
-
-        foreach ($selectoptions as $groupidx => $choices) {
-            $groupnum = isset($placeholdernums[$groupidx]) ? $placeholdernums[$groupidx] : ($groupidx + 1);
-            if (!is_array($choices) || count($choices) < 2) {
-                // Skip invalid groups (must have at least one correct + one distractor).
-                continue;
-            }
-            foreach ($choices as $choiceidx => $choicetext) {
-                $answer = new stdClass();
-                $answer->question       = $questionid;
-                $answer->answer         = clean_param($choicetext, PARAM_TEXT);
-                $answer->answerformat   = FORMAT_HTML;
-                // BUG-QM-GAPSELECT-FRACTION: First choice in each group = correct answer (fraction=1.0).
-                // Distractors (all subsequent choices in the group) = fraction=0.
-                // Moodle's qtype_gapselect_base::is_correct_response() checks fraction > 0 to grade.
-                $answer->fraction       = ($choiceidx === 0) ? 1.0 : 0.0;
-                $answer->feedback       = (string) $groupnum;  // Group number per Moodle convention.
-                $answer->feedbackformat = FORMAT_HTML;
-                $DB->insert_record('question_answers', $answer);
-                $answersinserted++;
-            }
-        }
-
-        // Safety: if every group was skipped (all had < 2 choices), clean up orphan records and abort.
-        if ($answersinserted === 0) {
-            $DB->delete_records('question_gapselect', ['questionid' => $questionid]);
-            $DB->delete_records('question', ['id' => $questionid]);
-            return false;
-        }
-
-        aiquizmaker_create_question_bank_entry($questionid, $categoryid);
-        return $questionid;
-    }
-
-    /**
-     * Create a Short Answer (Missing Word / Fill in the Blank) question in the Moodle question bank.
-     *
-     * @param array $q
-     * @param int $categoryid
-     */
-    function aiquizmaker_create_shortanswer_question(array $q, int $categoryid) {
-        global $DB, $USER;
-        $questiontext    = isset($q['questionText']) ? $q['questionText'] : '';
-        $blanksentence   = isset($q['blankSentence']) ? $q['blankSentence'] : '';
-        $acceptedanswers = isset($q['acceptedAnswers']) && is_array($q['acceptedAnswers']) ? $q['acceptedAnswers'] : [];
-        $explanation     = isset($q['explanation']) ? $q['explanation'] : '';
-        $genfeedback     = isset($q['generalFeedback']) ? $q['generalFeedback'] : $explanation;
-        $criteriaref     = isset($q['criteriaReference']) ? $q['criteriaReference'] : '';
-
-        /* BUG-QM-CRITERIA-QTEXT-ALLTYPES (ShortAnswer): Same root cause as BUG-QM-CRITERIA-QTEXT-MCQ.
-           Criteria injection removed from question body; stored in idnumber instead. */
-        $qhtml = '<p>' . nl2br(htmlspecialchars($questiontext)) . '</p>';
-        if (!empty($blanksentence)) {
-            $qhtml .= '<p>' . nl2br(htmlspecialchars($blanksentence)) . '</p>';
-        }
-
-        $question = new stdClass();
-        $question->category           = $categoryid;
-        $question->parent             = 0;
-        $question->name               = isset($q['_qnum']) ? 'Q' . (int)$q['_qnum'] : aiquizmaker_shortname_plain($questiontext);
-        $question->questiontext       = $qhtml;
-        $question->questiontextformat = FORMAT_HTML;
-        $question->generalfeedback    = $genfeedback ? '<p>' . nl2br(htmlspecialchars($genfeedback)) . '</p>' : '';
-        $question->generalfeedbackformat = FORMAT_HTML;
-        $question->defaultmark        = 1;
-        $question->penalty            = 0;
-        $question->qtype              = 'shortanswer';
-        $question->length             = 1;
-        $question->stamp              = make_unique_id_code();
-        $question->version            = make_unique_id_code();
-        $question->hidden             = 0;
-        $question->timecreated        = time();
-        $question->timemodified       = time();
-        $question->createdby          = $USER->id;
-        $question->modifiedby         = $USER->id;
-        $question->idnumber           = !empty($criteriaref) ? substr($criteriaref, 0, 100) : null;
-        $questionid = $DB->insert_record('question', $question);
-
-        $saopts = new stdClass();
-        $saopts->questionid = $questionid;
-        $saopts->usecase    = 0; // Case insensitive.
-        $DB->insert_record('qtype_shortanswer_options', $saopts);
-
-        // B3: Filter empty strings — an empty accepted answer acts as a wildcard matching ANY student input.
-        $acceptedanswers = array_values(array_filter(array_map(
-            fn($a) => clean_param($a, PARAM_TEXT),
-            $acceptedanswers
-        ), fn($a) => trim($a) !== ''));
-
-        // B2: Guard for empty acceptedAnswers — question with no answer rows never awards marks.
-        if (empty($acceptedanswers)) {
-            $DB->delete_records('qtype_shortanswer_options', ['questionid' => $questionid]);
-            $DB->delete_records('question', ['id' => $questionid]);
-            return false;
-        }
-
-        foreach ($acceptedanswers as $ans) {
-            $answer = new stdClass();
-            $answer->question      = $questionid;
-            $answer->answer        = $ans; // Already clean_param'd above
-            // A3: Moodle shortanswer comparison uses FORMAT_MOODLE (0) for stored answers.
-            $answer->answerformat  = FORMAT_MOODLE;
-            $answer->fraction      = 1.0; // All accepted answers award full marks
-            // H1: All accepted answers get 'Correct!' feedback so students see it regardless of which synonym they used.
-            $answer->feedback      = 'Correct!';
-            // A4: Moodle shortanswer feedback uses FORMAT_HTML.
-            $answer->feedbackformat = FORMAT_HTML;
-            $DB->insert_record('question_answers', $answer);
-        }
-
-        aiquizmaker_create_question_bank_entry($questionid, $categoryid);
-        return $questionid;
-    }
-
-    /**
-     * Create a Moodle description question in the question bank.
-     * Description questions display instructional text in a quiz without any answer input.
-     *
-     * @param array $q
-     * @param int $categoryid
-     */
-    function aiquizmaker_create_description_question(array $q, int $categoryid) {
-        global $DB, $USER;
-        $questiontext = isset($q['questionText']) ? clean_param($q['questionText'], PARAM_TEXT) : '';
-        if (empty($questiontext)) {
-            return null;
-        }
-        $question = new stdClass();
-        $question->category              = $categoryid;
-        $question->parent                = 0;
-        // N1: Description questions are section headings — their name is always derived from
-        // their heading text, never prefixed with a Q number. The question bank display
-        // shows name + text; using the heading text as both makes the list clean.
-        $question->name                  = aiquizmaker_shortname($questiontext);
-        // D1: Render as a bold paragraph using Moodle's default paragraph margin.
-        // The previous `margin:0` collapsed the content area height so that Moodle's
-        // "Information" label (in the left column of the 2-column quiz layout) appeared
-        // vertically misaligned — floating above the content box instead of sitting next
-        // to it. Removing the margin override lets Moodle's theme apply its standard
-        // paragraph spacing, giving the content box natural height and keeping the
-        // "Information" label aligned with the text.
-        // Note: we intentionally avoid <h4> — an earlier version used it and created a
-        // double-heading effect (Moodle's own "Information" label + a second bold heading
-        // inside the box) that looked oversized. <p><strong> gives clean bold text without
-        // a second heading level.
-        $escaped = htmlspecialchars($questiontext, ENT_QUOTES);
-        $question->questiontext          = '<p><strong>' . $escaped . '</strong></p>';
-        $question->questiontextformat    = FORMAT_HTML;
-        $question->generalfeedback       = '';
-        $question->generalfeedbackformat = FORMAT_HTML;
-        $question->defaultmark           = 0;
-        $question->penalty               = 0;
-        $question->qtype                 = 'description';
-        // D2: Moodle requires length=0 for description questions (they do not count toward the
-        // quiz total question count). length=1 caused Moodle to treat it as a gradable slot.
-        $question->length                = 0;
-        $question->stamp                 = make_unique_id_code();
-        $question->version               = make_unique_id_code();
-        $question->hidden                = 0;
-        $question->timecreated           = time();
-        $question->timemodified          = time();
-        $question->createdby             = $USER->id;
-        $question->modifiedby            = $USER->id;
-        $questionid = $DB->insert_record('question', $question);
-        aiquizmaker_create_question_bank_entry($questionid, $categoryid);
-        return $questionid;
-    }
-
-    /**
-     * Add a question slot to a quiz using the correct API for the running Moodle version.
-     *
-     * Moodle 4.0-4.3: quiz_add_quiz_question() still exists in locallib.php.
-     * Moodle 4.4+:    quiz_add_quiz_question() was removed (MDL-76897).
-     *                 Direct DB insert into quiz_slots + question_references is required.
-     *
-     * This function is called ONLY for the Moodle 4.4+ path (when quiz_add_quiz_question
-     * is not available). By the time it is called, aiquizmaker_create_question_bank_entry()
-     * has already written the question_bank_entries and question_versions rows.
-     *
-     * @param object   $DB          The global $DB object.
-     * @param object   $quiz        The quiz DB record.
-     * @param int      $questionid  The question id to add.
-     * @param object   $modcontext  The module context.
-     * @param int      $page        The page number to place the question on.
-     * @throws \Exception            If the question_versions row cannot be found.
-     */
-    function aiquizmaker_quiz_add_slot($DB, $quiz, $questionid, $modcontext, $page) {
-        // Locate the question bank entry written by aiquizmaker_create_question_bank_entry().
-        $qbentryid = $DB->get_field('question_versions', 'questionbankentryid', ['questionid' => $questionid]);
-        if (!$qbentryid) {
-            throw new \Exception('quiz_add_slot: no question_versions row for questionid=' . $questionid);
-        }
-
-        // Next sequential slot number across the whole quiz.
-        $nextslot = (int)$DB->get_field_sql(
-            'SELECT COALESCE(MAX(slot), 0) FROM {quiz_slots} WHERE quizid = ?',
-            [$quiz->id]
-        ) + 1;
-
-        // Default mark from the question record (defaultmark is stored as a decimal string).
-        // D3: Do NOT use ?: 1 here — PHP treats 0 as falsy, so description questions (defaultmark=0)
-        // would incorrectly receive maxmark=1 in the quiz slot. Explicit null/false check instead.
-        $rawmark = $DB->get_field('question', 'defaultmark', ['id' => $questionid]);
-        $defaultmark = ($rawmark !== false && $rawmark !== null) ? (float)$rawmark : 1.0;
-
-        // Insert the slot.
-        $slotobj = new stdClass();
-        $slotobj->quizid           = $quiz->id;
-        $slotobj->page             = $page;
-        $slotobj->slot             = $nextslot;
-        $slotobj->requireprevious  = 0;
-        $slotobj->maxmark          = $defaultmark;
-        $slotid = $DB->insert_record('quiz_slots', $slotobj);
-
-        // Insert the question reference (links slot → question bank entry).
-        // version = NULL means "always use the latest published version".
-        $refobj = new stdClass();
-        $refobj->usingcontextid     = $modcontext->id;
-        $refobj->component          = 'mod_quiz';
-        $refobj->questionarea       = 'slot';
-        $refobj->itemid             = $slotid;
-        $refobj->questionbankentryid = $qbentryid;
-        $refobj->version            = null;
-        $DB->insert_record('question_references', $refobj);
-
-        // Moodle 4.0+ requires at least one quiz_sections row.
-        // The section covers the first slot; subsequent slots on later pages are within it.
-        if (!$DB->record_exists('quiz_sections', ['quizid' => $quiz->id])) {
-            $section = new stdClass();
-            $section->quizid           = $quiz->id;
-            $section->firstslot        = 1;
-            $section->heading          = '';
-            $section->shufflequestions = 0;
-            $DB->insert_record('quiz_sections', $section);
+    function aiquizmaker_question_xml(array $q): string {
+        switch ($q['moodleQuestionType'] ?? 'essay') {
+            case 'description':
+                return aiquizmaker_xml_description_block($q);
+            case 'multichoice':
+                return aiquizmaker_xml_multichoice_block($q);
+            case 'truefalse':
+                return aiquizmaker_xml_truefalse_block($q);
+            case 'matching':
+                return aiquizmaker_xml_matching_block($q);
+            case 'gapselect':
+                return aiquizmaker_xml_gapselect_block($q);
+            case 'shortanswer':
+                return aiquizmaker_xml_shortanswer_block($q);
+            default:
+                return aiquizmaker_xml_essay_block($q);
         }
     }
 
     /**
-     * Route question creation to the correct creator based on moodleQuestionType.
+     * Save one question in a question bank category through Moodle's question import API.
      *
-     * @param array $q
-     * @param int $categoryid
+     * The question goes through the same Moodle XML importer as a teacher's manual import,
+     * so each question type saves its own options, answers, versions and bank entries.
+     *
+     * @param array $q The question.
+     * @param int $categoryid The question category id.
+     * @return int|false The new question id, or false when the question was not valid.
      */
     function aiquizmaker_create_question(array $q, int $categoryid) {
-        $qtype = isset($q['moodleQuestionType']) ? $q['moodleQuestionType'] : 'essay';
-        switch ($qtype) {
-            case 'description':
-                return aiquizmaker_create_description_question($q, $categoryid);
-            case 'multichoice':
-                return aiquizmaker_create_multichoice_question($q, $categoryid);
-            case 'truefalse':
-                return aiquizmaker_create_truefalse_question($q, $categoryid);
-            case 'matching':
-                return aiquizmaker_create_matching_question($q, $categoryid);
-            case 'gapselect':
-                return aiquizmaker_create_gapselect_question($q, $categoryid);
-            case 'shortanswer':
-                return aiquizmaker_create_shortanswer_question($q, $categoryid);
-            case 'essay':
-            default:
-                return aiquizmaker_create_essay_question($q, $categoryid);
+        global $CFG, $DB, $COURSE;
+        require_once($CFG->dirroot . '/question/format.php');
+        require_once($CFG->dirroot . '/question/format/xml/format.php');
+
+        $category = $DB->get_record('question_categories', ['id' => $categoryid], '*', MUST_EXIST);
+        $questionxml = aiquizmaker_question_xml($q);
+        if (trim($questionxml) === '') {
+            // The XML builder leaves out questions that are empty or not valid.
+            return false;
         }
+        $file = make_request_directory() . '/aiquizmaker.xml';
+        file_put_contents($file, '<?xml version="1.0" encoding="UTF-8"?>' . "\n<quiz>\n" . $questionxml . "</quiz>\n");
+
+        $format = new qformat_xml();
+        $format->setCategory($category);
+        $format->setContexts([context::instance_by_id($category->contextid)]);
+        $format->setCourse($COURSE);
+        $format->setFilename($file);
+        $format->setRealfilename('aiquizmaker.xml');
+        $format->setMatchgrades('nearest');
+        $format->setCatfromfile(false);
+        $format->setContextfromfile(false);
+        $format->setStoponerror(true);
+        if (method_exists($format, 'set_display_progress')) {
+            $format->set_display_progress(false);
+        }
+
+        // The importer prints progress and notices; this endpoint answers in JSON only.
+        ob_start();
+        try {
+            $ok = $format->importpreprocess() && $format->importprocess() && $format->importpostprocess();
+        } finally {
+            ob_end_clean();
+        }
+        if (!$ok || empty($format->questionids)) {
+            return false;
+        }
+        return (int) reset($format->questionids);
     }
 
     /* ---- XML helper functions ---- */
@@ -2945,13 +2103,7 @@ try {
         }
 
         try {
-            // H1: locallib.php was removed in Moodle 4.4 (MDL-76897). Guard with file_exists so
-            // the require does not fatal-error on 4.4+ hosts. quiz_add_quiz_question() is still
-            // loaded via locallib on Moodle < 4.4 and guarded with function_exists() below.
-            $locallib = $CFG->dirroot . '/mod/quiz/locallib.php';
-            if (file_exists($locallib)) {
-                require_once($locallib);
-            }
+            require_once($CFG->dirroot . '/mod/quiz/locallib.php');
 
             [$course, $cm] = get_course_and_cm_from_cmid($cmid, 'quiz');
             $quiz = $DB->get_record('quiz', ['id' => $cm->instance], '*', MUST_EXIST);
@@ -2962,35 +2114,13 @@ try {
                 throw new moodle_exception('nopermissions', 'error', '', 'manage quiz');
             }
 
-            // H2: question_get_default_category() may not exist on all Moodle versions; guard it.
-            // Also fall back to a direct DB lookup or category creation if the call returns nothing.
-            $categoryid = 0;
-            if (function_exists('question_get_default_category')) {
-                $defaultcat = question_get_default_category($modcontext->id);
-                if ($defaultcat && is_object($defaultcat)) {
-                    $categoryid = (int)$defaultcat->id;
-                } else if ($defaultcat && is_numeric($defaultcat)) {
-                    $categoryid = (int)$defaultcat;
-                }
+            // The quiz's own question category (created on first use; Moodle 5 creates it when asked).
+            require_once($CFG->libdir . '/questionlib.php');
+            $defaultcat = question_get_default_category($modcontext->id, true);
+            if (!$defaultcat) {
+                $defaultcat = question_make_default_categories([$modcontext]);
             }
-            if (!$categoryid) {
-                // Direct DB fallback — look for any existing category in this context.
-                $categoryid = (int)$DB->get_field('question_categories', 'id', ['contextid' => $modcontext->id]);
-            }
-            if (!$categoryid) {
-                // Last resort: create a category in this context.
-                $topcat = function_exists('question_get_top_category')
-                    ? question_get_top_category($modcontext->id, true)
-                    : null;
-                $cat = new stdClass();
-                $cat->name      = 'Default for ' . format_string($cm->name);
-                $cat->info      = '';
-                $cat->contextid = $modcontext->id;
-                $cat->parent    = $topcat ? $topcat->id : 0;
-                $cat->sortorder = 999;
-                $cat->stamp     = make_unique_id_code();
-                $categoryid = (int)$DB->insert_record('question_categories', $cat);
-            }
+            $categoryid = (int) $defaultcat->id;
 
             $maxpage = $DB->get_field_sql(
                 'SELECT MAX(page) FROM {quiz_slots} WHERE quizid = ?',
@@ -3024,15 +2154,7 @@ try {
                 try {
                     $questionid = aiquizmaker_create_question($q, $categoryid);
                     if ($questionid) {
-                        // H3: quiz_add_quiz_question() was removed in Moodle 4.4 (MDL-76897).
-                        // Use it when available (Moodle < 4.4), otherwise use the direct-DB
-                        // helper aiquizmaker_quiz_add_slot() which inserts into quiz_slots and
-                        // question_references directly — no structure API with uncertain method names.
-                        if (function_exists('quiz_add_quiz_question')) {
-                            quiz_add_quiz_question($questionid, $quiz, $page);
-                        } else {
-                            aiquizmaker_quiz_add_slot($DB, $quiz, $questionid, $modcontext, $page);
-                        }
+                        quiz_add_quiz_question($questionid, $quiz, $page);
                         $page++;
                         $addedcount++;
                     } else {
