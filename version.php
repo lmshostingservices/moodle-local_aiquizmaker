@@ -625,8 +625,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_aiquizmaker';
-$plugin->version   = 2026120700;
+$plugin->version   = 2026120900;
 $plugin->requires = 2022041900; // Moodle 4.0+.
 $plugin->supported  = [400, 503]; // Moodle 4.0 to 5.3.
 $plugin->maturity = MATURITY_STABLE;
-$plugin->release   = '3.17.1'; // Declares Moodle 5.3 support.
+$plugin->release   = '3.17.2';

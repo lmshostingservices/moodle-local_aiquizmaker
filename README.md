@@ -1,113 +1,60 @@
-<p align="center">
-  <a href="https://lmshostingservices.com">
-    <img src="https://raw.githubusercontent.com/lmshostingservices/lms-labs/main/attached_assets/lms-hosting-logo.png" alt="LMS Hosting Services" height="60">
-  </a>
-</p>
+# AI Quiz Maker
 
-> **LMS Labs** is the Moodle plugin division of [LMS Hosting Services](https://lmshostingservices.com) — Australia's Moodle™ Certified Partner.
+## Summary
 
----
-
-# AI Essay Maker - Moodle Local Plugin
-
-AI-powered WHS essay question generator for Moodle with Moodle XML export.
+AI Quiz Maker writes quiz questions mapped to your learning outcomes or unit criteria, then saves them straight into a Moodle quiz or question bank.
 
 ## Description
 
-AI Essay Maker is a local plugin that generates professional essay questions focused on Workplace Health and Safety (WHS) competencies for Australian RTOs. Questions are generated with complete rubrics and sample answers, ready for import into Moodle question banks.
+Teachers open AI Quiz Maker from a course or from a quiz's settings menu, describe what the questions should assess, and review the questions before saving them. Nothing is saved until the teacher chooses to.
 
-## Features
+Three ways to start:
 
-- **AI Question Generation**: Creates unique essay questions using GPT-4
-- **WHS Focused**: Tailored for Australian workplace safety training
-- **3-Point Rubric**: Each question includes hazard, example, and control criteria
-- **Industry Specific**: Customise for 19 different industries
-- **State Compliance**: Considers state-specific WHS regulations
-- **Moodle XML Export**: Direct import to question banks
-- **Sample Answers**: Each question includes a model answer
-- **Credit-Based**: Pay-per-use model (1 credit per question)
+- **Generate from Criteria.** Enter the criteria or learning outcomes to assess (or paste a unit of competency or course material and press **Extract Criteria**), choose how many questions each criterion needs, the question types and the level.
+- **Use My Own Questions.** Paste questions you already have. The plugin rewrites each one in the question types you select, with marking guides and feedback. A helper builds a prompt you can use in another AI tool to draft questions first.
+- **Regenerate** any single question you don't like.
+
+Question types: essay (with a marking rubric and a model answer for the grader), multiple choice, true/false, matching, select missing words and short answer. Optional section headings are added as description items.
+
+Levels: Australian VET (Certificate I to Advanced Diploma) with workplace scenarios for the industry and job role you choose, or academic (undergraduate to doctoral).
+
+When the questions are ready, a teacher can:
+
+- add them to the quiz they started from,
+- save them to any question bank category they can add questions to,
+- download them as Moodle XML, or
+- download a spreadsheet that maps each question to the criterion it assesses.
+
+Questions are saved through Moodle's own question import, exactly as if the teacher had imported the XML file, so every question is a normal Moodle question that can be edited, previewed and reused.
 
 ## Requirements
 
-- Moodle 4.0 or later (version 2022041900+)
-- PHP 7.4 or later
-- Active Essay Grader AI subscription with credits
+- Moodle 4.0 to 5.3.
+- An LMS Labs account (Site ID and API key from [lms-labs.com](https://lms-labs.com)). Each generated question uses LMS Labs credits.
+- Or, with an LMS Labs Bring your own AI licence and AI Connect (`local_aiconfig` 1.1.0 or later), questions are written by the AI provider set up in Moodle's AI settings, with no credits used.
 
 ## Installation
 
-1. Download the plugin ZIP file
-2. Log in to your Moodle site as an administrator
-3. Go to Site Administration > Plugins > Install plugins
-4. Upload the ZIP file or extract to `/local/essaymaker/`
-5. Follow the on-screen installation prompts
-6. Configure the plugin with your Site ID and API Key
+1. Site administration > Plugins > Install plugins, and upload the ZIP. Or copy the folder to `local/aiquizmaker`.
+2. Finish the upgrade.
+3. Site administration > Plugins > Local plugins > AI Quiz Maker: enter the Site ID and API key. If AI Connect is installed, set them there once for all LMS Labs plugins.
 
-## Configuration
+## Who can use it
 
-1. Go to Site Administration > Plugins > Local plugins > AI Essay Maker
-2. Enter your Site ID (your Moodle site URL)
-3. Enter your API Key (obtained from lms-labs.com)
-4. Save changes
+People with `local/aiquizmaker:use` (given to editing teachers and managers by default) who can also add questions in the course. Adding to a quiz also needs `mod/quiz:manage`.
 
-## Usage
+## Privacy
 
-1. Navigate to the AI Essay Maker page (Site Administration or Navigation block)
-2. Select your target country and state
-3. Choose the industry and provide details
-4. Enter the job title and level
-5. Add assessment criteria with question counts
-6. Click "Generate Questions"
-7. Review generated questions with rubrics
-8. Download Moodle XML or copy individual questions
-9. Import XML into your Moodle question bank
+The plugin stores no personal data. To write questions it sends the criteria, industry, job role and any pasted content to the LMS Labs AI service at lms-labs.com (or to the site's own AI provider when Bring your own AI is on). No learner data is sent.
 
+## Documentation and support
 
-## ⭐ Why this plugin is unlike anything else available
-
-**Generates Moodle XML — not ideas, not prompts, not text to copy**
-
-- Every generic AI quiz tool outputs text you then manually rebuild in Moodle. AI Quiz Maker outputs a .xml file in Moodle Question XML format that imports in one click — categories, question text, marking guide, and feedback fields all correctly structured.
-- Questions are built around real workplace scenarios specific to the unit of competency you enter. The AI understands the WHS Act structure (hazard identification, risk assessment, hierarchy of controls) and embeds it into the scenario context, not just mentions it.
-- Repeat the generation and you get different scenarios with the same learning outcomes — so question banks grow over time without teacher effort.
-
-## Support
-
-- **Portal:** [lms-labs.com](https://lms-labs.com)
-- **Email:** support@lmshostingservices.com
-- **Website:** [lmshostingservices.com](https://lmshostingservices.com)
-
-LMS Labs is the plugin division of LMS Hosting Services, Australia's Moodle™ Certified Partner.
-
-## Credits
-
-Credits are consumed when questions are generated:
-- 1 credit = 1 question generated
-- Purchase credits at lms-labs.com/pricing
-- Credit bundles: 100/$10, 500/$50, 1000/$100 USD
-
-## Support
-
-- Website: https://lms-labs.com
+- Documentation: https://lms-labs.com/docs/ai-quiz-maker
+- Issues: https://github.com/lmshostingservices/moodle-local_aiquizmaker/issues
 - Email: support@lmshostingservices.com
-- Documentation: https://lms-labs.com/docs
 
-## Pricing
+## Licence
 
-**$50 USD** — one-time purchase per site · lifetime updates · no subscription.
+GNU GPL v3 or later. See LICENSE.
 
-Download at [lms-labs.com/plugins](https://lms-labs.com/plugins).
-
-## License
-
-This plugin is licensed under the GNU General Public License v3 or later.
-http://www.gnu.org/copyleft/gpl.html
-
-## Copyright
-
-2025 Essay Grader AI
-
-## Version
-
-- Current Version: 1.1.1
-- Release Date: November 2025
-- Moodle Version Required: 4.0+
+LMS Labs is the plugin division of LMS Hosting Services. Moodle™ is a registered trademark of Moodle Pty Ltd.
