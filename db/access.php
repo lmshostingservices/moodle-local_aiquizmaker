@@ -40,9 +40,12 @@ $capabilities = [
     // context -- see lib.php, the footer hook and index.php. Both halves are needed: the
     // archetype stops new sites handing it out, the context check stops existing ones showing
     // a tab that cannot do anything.
+    //
+    // Defined at course level (3.18.0): editing teachers get their role in a course, so the
+    // capability is checked in the course or quiz context the tool is opened from.
     'local/aiquizmaker:use' => [
         'captype' => 'write',
-        'contextlevel' => CONTEXT_SYSTEM,
+        'contextlevel' => CONTEXT_COURSE,
         'archetypes' => [
             'editingteacher' => CAP_ALLOW,
             'manager' => CAP_ALLOW,

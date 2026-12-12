@@ -1,11 +1,26 @@
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
- * AI Quiz Maker AMD module.
+ * AI Quiz Maker tool page script.
  *
- * @module     local_aiquizmaker/essaymaker
- * @copyright  2025 Essay Grader AI
+ * @module     local_aiquizmaker/aiquizmaker
+ * @copyright  2025 LMS Labs
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-define(['jquery', 'core/str', 'core/notification'], function($, Str, Notification) {
+define(['jquery', 'core/ajax', 'core/str', 'core/notification'], function($, Ajax, Str, Notification) {
 
     var config = {};
     var criteriaIndex = 0;
@@ -15,6 +30,77 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
     var currentInputMode = 'criteria'; // 'criteria' or 'ownquestions'
     // eslint-disable-next-line no-unused-vars
     var currentHasQuizContext = false; // Whether we are in a quiz context (cmid > 0)
+
+    /**
+     * A language string of this plugin, passed to the page by index.php (strings_for_js).
+     * @param {string} key The string key.
+     * @return {string}
+     */
+    function str(key) {
+        return M.util.get_string(key, 'local_aiquizmaker');
+    }
+
+    /**
+     * External function behind each action of the page.
+     * @type {Object}
+     */
+    var serviceNames = {
+        getcredits: 'get_credits',
+        getindustries: 'get_industries',
+        generate: 'generate_questions',
+        generatefromquestions: 'generate_from_questions',
+        getcategories: 'get_categories',
+        createquestions: 'create_questions',
+        getsettings: 'get_settings',
+        savesettings: 'save_settings',
+        addtoquiz: 'add_to_quiz',
+        extractcriteria: 'extract_criteria',
+        regenerate: 'regenerate_question'
+    };
+
+    /**
+     * Call the external function for an action through core/ajax.
+     *
+     * Lists are sent JSON encoded; the quiz and course the page was opened from are always sent,
+     * so the server checks the teacher's capability in that quiz or course.
+     *
+     * @param {Object} data The action name and its parameters.
+     * @return {Promise} jQuery promise: done(result), fail(xhr, status, message).
+     */
+    function callAction(data) {
+        var args = {cmid: parseInt(config.cmid, 10) || 0, courseid: parseInt(config.courseid, 10) || 0};
+        Object.keys(data).forEach(function(key) {
+            var value = data[key];
+            var name = key.replace(/\[\]$/, '');
+            if (name === 'action' || value === undefined || value === null) {
+                return;
+            }
+            if (name === 'cmid' || name === 'courseid' || name === 'categoryid') {
+                args[name] = parseInt(value, 10) || 0;
+            } else if (Array.isArray(value) || typeof value === 'object') {
+                args[name] = JSON.stringify(value);
+            } else {
+                args[name] = String(value);
+            }
+        });
+        var deferred = $.Deferred();
+        Ajax.call([{methodname: 'local_aiquizmaker_' + serviceNames[data.action], args: args}])[0]
+            .then(function(result) {
+                var parsed = null;
+                try {
+                    parsed = JSON.parse(result.data);
+                } catch (e) {
+                    deferred.reject(null, 'parsererror', e.message);
+                    return null;
+                }
+                deferred.resolve(parsed);
+                return null;
+            })
+            .catch(function(ex) {
+                deferred.reject(null, 'error', (ex && (ex.message || ex.error)) || '');
+            });
+        return deferred.promise();
+    }
 
     /**
      * Decode HTML entities (e.g., &#039; to apostrophe).
@@ -418,15 +504,9 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
     function fetchCredits() {
         log('Fetching credits...');
 
-        $.ajax({
-            url: config.ajaxurl,
-            method: 'POST',
-            data: {
-                action: 'getcredits',
-                sesskey: config.sesskey
-            },
-            dataType: 'json'
-        }).done(function(response) {
+        callAction({
+                action: 'getcredits'
+            }).done(function(response) {
             log('Credits response:', response);
             if (response.success) {
                 updateCredits(response.credits);
@@ -617,15 +697,9 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
     function fetchCategories() {
         log('Fetching question categories...');
 
-        $.ajax({
-            url: config.ajaxurl,
-            method: 'POST',
-            data: {
-                action: 'getcategories',
-                sesskey: config.sesskey
-            },
-            dataType: 'json'
-        }).done(function(response) {
+        callAction({
+                action: 'getcategories'
+            }).done(function(response) {
             log('Categories response:', response);
             if (response.success && response.categories) {
                 categories = response.categories;
@@ -642,11 +716,11 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
      */
     function buildCategoryDropdown() {
         if (categories.length === 0) {
-            return '<p class="em-text-muted">No question categories available. Please create a course category first.</p>';
+            return ('<p class="em-text-muted">' + str('js_no_question_categories_available_please') + '</p>');
         }
 
         var html = '<select id="question-category-select" class="aiquizmaker-select">';
-        html += '<option value="">Select question category...</option>';
+        html += ('<option value="">' + str('js_select_question_category') + '</option>');
 
         // Group by course
         var grouped = {};
@@ -675,38 +749,31 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
      */
     function createQuestionsInMoodle(categoryId) {
         if (!categoryId) {
-            showAlert('error', 'Please select a category', 'Choose a question category from the dropdown.');
+            showAlert('error', str('js_please_select_a_category'), str('js_choose_a_question_category_from_the_drop'));
             return;
         }
 
         if (lastGeneratedQuestions.length === 0) {
-            showAlert('error', 'No questions to create', 'Please generate questions first.');
+            showAlert('error', str('js_no_questions_to_create'), str('js_please_generate_questions_first'));
             return;
         }
 
         // Fix 1: Only create teacher-selected questions.
         var selectedQuestions = getSelectedQuestions();
         if (selectedQuestions.length === 0) {
-            showAlert('warning', 'No questions selected', 'Please tick at least one question using the' +
+            showAlert('warning', str('js_no_questions_selected'), str('js_please_tick_at_least_one_question_using') +
                 ' checkboxes before creating.');
             return;
         }
 
         log('Creating ' + selectedQuestions.length + ' selected questions in category ' + categoryId);
-        showLoading(true, 'Creating questions in Moodle...');
+        showLoading(true, str('js_creating_questions_in_moodle'));
 
-        $.ajax({
-            url: config.ajaxurl,
-            method: 'POST',
-            data: {
+        callAction({
                 action: 'createquestions',
-                sesskey: config.sesskey,
                 categoryid: categoryId,
                 questions: JSON.stringify(selectedQuestions)
-            },
-            dataType: 'json',
-            timeout: 60000
-        }).done(function(response) {
+            }).done(function(response) {
             log('Create questions response:', response);
             showLoading(false);
 
@@ -717,26 +784,27 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                     skipDetail = ' (' + response.skipped.length + ' skipped: ' + response.skipped.join('; ') + ')';
                 }
                 if (response.errors && response.errors.length > 0) {
-                    skipDetail += ' Errors: ' + response.errors.join('; ');
+                    skipDetail += (' ' + str('js_errors') + ': ') + response.errors.join('; ');
                 }
-                showAlert('success', 'Questions created!',
-                    response.created + ' question(s) added to your Moodle question bank. You can now add them' +
+                showAlert('success', str('js_questions_created'),
+                    response.created + (' ' + str('js_question_s_added_to_your_moodle_question')) +
                         ' to any quiz.' + skipDetail);
                 $('#create-questions-section').html(
                     '<div class="em-alert em-alert-success">' +
                     '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                         ' stroke="currentColor" stroke-width="2">' +
                     '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>' +
-                    '<span>' + response.created + ' question(s) created in Moodle!' + (skipDetail ? ' ' + skipDetail : '') +
+                    '<span>' + response.created + (' ' + str('js_question_s_created_in_moodle')) + (skipDetail ? ' ' +
+                        skipDetail : '') +
                         '</span>' +
                     '</div>'
                 );
             } else {
-                var errMsg = response.error || 'Could not create questions.';
+                var errMsg = response.error || str('js_could_not_create_questions');
                 if (response.skipped && response.skipped.length > 0) {
-                    errMsg += ' Skipped: ' + response.skipped.join('; ');
+                    errMsg += (' ' + str('js_skipped') + ': ') + response.skipped.join('; ');
                 }
-                showAlert('error', 'Creation failed', errMsg);
+                showAlert('error', str('js_creation_failed'), errMsg);
                 if (response.errors && response.errors.length > 0) {
                     log('Errors:', response.errors);
                 }
@@ -744,7 +812,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         }).fail(function(xhr, status, error) {
             log('Create questions failed:', error);
             showLoading(false);
-            showAlert('error', 'Connection error', 'Could not connect to Moodle. Please try again.');
+            showAlert('error', str('js_connection_error'), str('js_could_not_connect_to_moodle_please_try_a'));
         });
     }
 
@@ -754,7 +822,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
     function downloadXml() {
         var xmlContent = $('#moodle-xml').val();
         if (!xmlContent) {
-            showAlert('error', 'No XML', 'Generate questions first.');
+            showAlert('error', str('js_no_xml'), str('js_generate_questions_first'));
             return;
         }
 
@@ -774,7 +842,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
      */
     function downloadExcel() {
         if (!lastGeneratedQuestions || lastGeneratedQuestions.length === 0) {
-            showAlert('error', 'No Questions', 'Generate questions first.');
+            showAlert('error', str('js_no_questions'), str('js_generate_questions_first'));
             return;
         }
 
@@ -783,7 +851,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         var csvRows = [];
 
         // Header row - Criteria first (left column) for mapping clarity
-        csvRows.push(['Criteria', 'Question Number', 'Question Text', 'Total Marks'].join(','));
+        csvRows.push([str('js_criteria'), str('js_question_number'), str('js_question_text'), str('js_total_marks')].join(','));
 
         // Data rows - Criteria in first column
         lastGeneratedQuestions.forEach(function(q, index) {
@@ -814,15 +882,9 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
     function fetchIndustries() {
         log('Fetching industries...');
 
-        $.ajax({
-            url: config.ajaxurl,
-            method: 'POST',
-            data: {
-                action: 'getindustries',
-                sesskey: config.sesskey
-            },
-            dataType: 'json'
-        }).done(function(response) {
+        callAction({
+                action: 'getindustries'
+            }).done(function(response) {
             log('Industries response:', response);
             // Check for both success and ok response formats, or just industries array
             if ((response.success || response.ok) && response.industries) {
@@ -1019,7 +1081,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
     function extractCriteriaFromContent() {
         var content = $('#pasted-content-input').val() || '';
         if (!content.trim()) {
-            showAlert('warning', 'No content', 'Please paste some learning content first.');
+            showAlert('warning', str('js_no_content'), str('js_please_paste_some_learning_content_first'));
             return;
         }
 
@@ -1031,24 +1093,17 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
 
         var educationType = $('select[name="education_type"]').val() || 'vet';
 
-        $.ajax({
-            url: config.ajaxurl,
-            method: 'POST',
-            data: {
+        callAction({
                 action: 'extractcriteria',
-                sesskey: config.sesskey,
                 pastedContent: content,
                 educationType: educationType
-            },
-            dataType: 'json',
-            timeout: 60000
-        }).done(function(response) {
+            }).done(function(response) {
             btn.prop('disabled', false).removeClass('is-loading');
             labelEl.text(originalLabel);
 
             if (!response.success || !response.criteria || response.criteria.length === 0) {
-                var errMsg = response.error || strings.extract_criteria_none || 'No criteria found in the pasted content.';
-                showAlert('warning', 'No Criteria Found', errMsg);
+                var errMsg = response.error || strings.extract_criteria_none || str('js_no_criteria_found_in_the_pasted_content');
+                showAlert('warning', str('js_no_criteria_found'), errMsg);
                 return;
             }
 
@@ -1070,13 +1125,13 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             }
 
             var successMsg = (strings.bulk_add_success || '{$a} criteria added').replace('{$a}', addedCount);
-            showAlert('success', successMsg + ' from content', '');
+            showAlert('success', successMsg + (' ' + str('js_from_content')), '');
             log('Extracted ' + addedCount + ' criteria from pasted content');
 
         }).fail(function() {
             btn.prop('disabled', false).removeClass('is-loading');
             labelEl.text(originalLabel);
-            showAlert('error', 'Error', strings.extract_criteria_error || 'Failed to extract criteria. Please try again.');
+            showAlert('error', str('js_error'), strings.extract_criteria_error || 'Failed to extract criteria. Please try again.');
         });
     }
 
@@ -1320,12 +1375,8 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         // Get extra instructions if available
         var extraInstructions = $('#aiquizmaker-extra-instructions').val() || '';
 
-        $.ajax({
-            url: config.ajaxurl,
-            method: 'POST',
-            data: {
+        callAction({
                 action: 'generate',
-                sesskey: config.sesskey,
                 cmid: config.cmid || 0,
                 criteria: JSON.stringify(data.criteria),
                 workplaceContextEnabled: data.workplaceContextEnabled ? '1' : '0',
@@ -1343,10 +1394,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 extraInstructions: extraInstructions,
                 pastedContent: data.pastedContent || '',
                 language: config.language || ''
-            },
-            dataType: 'json',
-            timeout: 180000
-        }).done(function(response) {
+            }).done(function(response) {
             log('Generate response:', response);
             showLoading(false);
             btn.prop('disabled', false);
@@ -1359,10 +1407,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                     strings.success_generated_message.replace('{$a}', response.questionsGenerated));
             } else {
                 if (response.error === 'INSUFFICIENT_CREDITS') {
-                    var buyUrl = response.buyUrl || config.buyurl;
-                    showAlert('warning', strings.insufficient_credits,
-                        strings.insufficient_credits_message + ' <a href="' + buyUrl + '" target="_blank">' +
-                            strings.buy_credits + '</a>');
+                    showAlert('warning', strings.insufficient_credits, strings.insufficient_credits_message);
                 } else {
                     var errMsg = response.message || response.error || strings.error_generation;
                     showAlert('error', strings.error_generation, errMsg);
@@ -1375,7 +1420,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             // eslint-disable-next-line no-nested-ternary
             var failMsg = (xhr.responseJSON && xhr.responseJSON.message)
                 ? xhr.responseJSON.message
-                : (xhr.status ? 'HTTP ' + xhr.status + ': ' + (error || 'Unknown error') : strings.error_connection);
+                : (xhr.status ? 'HTTP ' + xhr.status + ': ' + (error || str('js_unknown_error')) : strings.error_connection);
             showAlert('error', strings.error_connection, failMsg);
         });
     }
@@ -1671,8 +1716,9 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 var _typeCounts = qtypes.map(function(t, idx) {
                     return (_perType + (idx < _rem ? 1 : 0)) + '  x  ' + (typeLabels[t] || t);
                 });
-                // eslint-disable-next-line max-len
-                lines.push('TYPE DISTRIBUTION  -  MANDATORY: You MUST generate exactly these counts: ' + _typeCounts.join(', ') + '. Total must equal ' + count + '. Do not generate more or fewer of any type.');
+
+                lines.push('TYPE DISTRIBUTION  -  MANDATORY: You MUST generate exactly these counts: ' + _typeCounts.join(', ') +
+                    '. Total must equal ' + count + '. Do not generate more or fewer of any type.');
             }
             lines.push('Write clear question TEXT only  -  numbered Q1., Q2., etc. The plugin handles' +
                 ' formatting and answer choices automatically.');
@@ -1754,7 +1800,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         // Fix 3: Validate minimum meaningful content (at least 20 chars total)
         if (rawText.trim().length < 20) {
             showAlert('warning', strings.error_missing_criteria || 'Content too short',
-                'Please enter at least one complete question (minimum 20 characters).');
+                str('js_please_enter_at_least_one_complete_quest'));
             return;
         }
 
@@ -1846,20 +1892,21 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
 
         if (questionItems.length === 0) {
             showAlert('warning', strings.error_missing_criteria || 'No questions entered',
-                'Only section headings were detected. Please add at least one question.');
+                str('js_only_section_headings_were_detected_plea'));
             return;
         }
 
         if (questionItems.length > 50) {
-            showAlert('warning', 'Too many questions', 'Maximum 50 questions at a time. Please reduce the number of questions.');
+            showAlert('warning', str('js_too_many_questions'), str('js_maximum_50_questions_at_a_time_please_re'));
             return;
         }
 
         var modelAnswerCount = questionItems.filter(function(qi) {
             return qi.modelAnswer;
         }).length;
-        // eslint-disable-next-line max-len
-        log('Generating for ' + questionItems.length + ' own question(s) (' + modelAnswerCount + ' with model answers, headings: ' + (orderedItems.length - questionItems.length) + ')...');
+
+        log('Generating for ' + questionItems.length + ' own question(s) (' + modelAnswerCount +
+            ' with model answers, headings: ' + (orderedItems.length - questionItems.length) + ')...');
         showLoading(true, (strings.ownquestions_generating || 'Generating for {$a} question(s)...').replace('{$a}',
             questionItems.length));
 
@@ -1888,7 +1935,6 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
 
         var postData = {
             action: 'generatefromquestions',
-            sesskey: config.sesskey,
             cmid: config.cmid || 0,
             questions: JSON.stringify(questionItems),
             orderedLayout: JSON.stringify(orderedLayout),
@@ -1917,13 +1963,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             postData.jobLevel = '';
         }
 
-        $.ajax({
-            url: config.ajaxurl,
-            method: 'POST',
-            data: postData,
-            dataType: 'json',
-            timeout: 180000
-        }).done(function(response) {
+        callAction(postData).done(function(response) {
             log('generatefromquestions response:', response);
             showLoading(false);
             btn.prop('disabled', false);
@@ -1965,10 +2005,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                     strings.success_generated_message.replace('{$a}', questionItems.length));
             } else {
                 if (response.error === 'INSUFFICIENT_CREDITS') {
-                    var buyUrl = response.buyUrl || config.buyurl;
-                    showAlert('warning', strings.insufficient_credits,
-                        strings.insufficient_credits_message + ' <a href="' + buyUrl + '" target="_blank">' +
-                            strings.buy_credits + '</a>');
+                    showAlert('warning', strings.insufficient_credits, strings.insufficient_credits_message);
                 } else {
                     var errMsg = response.message || response.error || strings.error_generation;
                     showAlert('error', strings.error_generation, errMsg);
@@ -1981,7 +2018,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             // eslint-disable-next-line no-nested-ternary
             var failMsg = (xhr.responseJSON && xhr.responseJSON.message)
                 ? xhr.responseJSON.message
-                : (xhr.status ? 'HTTP ' + xhr.status + ': ' + (error || 'Unknown error') : strings.error_connection);
+                : (xhr.status ? 'HTTP ' + xhr.status + ': ' + (error || str('js_unknown_error')) : strings.error_connection);
             showAlert('error', strings.error_connection, failMsg);
         });
     }
@@ -2076,7 +2113,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             // eslint-disable-next-line max-len
             '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:0.875rem;font-weight:500;user-select:none;">' +
             '<input type="checkbox" id="aiquizmaker-select-all-chk" checked>' +
-            '<span>Select all / none</span>' +
+            ('<span>' + str('js_select_all_none') + '</span>') +
             '</label>' +
             '<span id="aiquizmaker-selection-count" style="font-size:0.875rem;opacity:0.65;">' + selectableCount + ' of ' +
                 selectableCount + ' selected</span>' +
@@ -2109,23 +2146,25 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                     ' stroke="currentColor" stroke-width="2">' +
                 '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>' +
                 '<div class="aiquizmaker-quiz-success-text">' +
-                '<h4>Questions Added to Quiz!</h4>' +
-                '<p>All ' + questions.length + ' questions have been added directly to <strong>' + (quizName || 'your quiz') +
+                ('<h4>' + str('js_questions_added_to_quiz') + '</h4>') +
+                ('<p>' + str('js_all') + ' ') + questions.length + (' ' + str('js_questions_have_been_added_directly_to') +
+                    ' <strong>') + (quizName || str('js_your_quiz')) +
                     '</strong>.</p>' +
                 '</div></div>' +
                 '<div class="em-flex em-flex-wrap em-gap-2" style="margin-top: 16px;">' +
-                // eslint-disable-next-line max-len
-                '<a href="' + M.cfg.wwwroot + '/mod/quiz/edit.php?cmid=' + config.cmid + '" class="aiquizmaker-btn aiquizmaker-btn-primary">' +
+
+                '<a href="' + M.cfg.wwwroot + '/mod/quiz/edit.php?cmid=' + config.cmid +
+                    '" class="aiquizmaker-btn aiquizmaker-btn-primary">' +
                 '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                     ' stroke="currentColor" stroke-width="2">' +
                 '<polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg>' +
-                ' Return to Quiz</a>' +
+                (' ' + str('js_return_to_quiz') + '</a>') +
                 '<button type="button" id="download-excel-inline-btn" class="aiquizmaker-btn aiquizmaker-btn-secondary">' +
                 '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                     ' stroke="currentColor" stroke-width="2">' +
                 '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>' +
                 '<line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>' +
-                ' Download Criteria Mapping</button>' +
+                (' ' + str('js_download_criteria_mapping') + '</button>') +
                 '</div>' +
                 '</div>';
         } else if (hasQuizContext) {
@@ -2135,21 +2174,22 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                     ' stroke="currentColor" stroke-width="2">' +
                 '<path d="M12 5v14M5 12h14"/></svg>' +
-                ' Add to Quiz</h4>' +
-                '<p class="em-text-muted" style="margin-bottom: 12px;">Review and edit questions above, then' +
-                    ' add them to <strong>' + (quizName || 'your quiz') + '</strong>:</p>' +
+                (' ' + str('js_add_to_quiz') + '</h4>') +
+                ('<p class="em-text-muted" style="margin-bottom: 12px;">' + str('js_review_and_edit_questions_above_then')) +
+                    (' ' + str('js_add_them_to') + ' <strong>') + (quizName || str('js_your_quiz')) + '</strong>:</p>' +
                 '<div class="em-flex em-flex-wrap em-gap-2">' +
                 '<button type="button" id="add-to-quiz-btn" class="aiquizmaker-btn aiquizmaker-btn-primary">' +
                 '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                     ' stroke="currentColor" stroke-width="2">' +
                 '<path d="M12 5v14M5 12h14"/></svg>' +
-                ' Add ' + questions.length + ' of ' + questions.length + ' to Quiz</button>' +
+                (' ' + str('js_add') + ' ') + questions.length + ' of ' + questions.length + (' ' + str('js_to_quiz') +
+                    '</button>') +
                 '<button type="button" id="download-excel-inline-btn" class="aiquizmaker-btn aiquizmaker-btn-secondary">' +
                 '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                     ' stroke="currentColor" stroke-width="2">' +
                 '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>' +
                 '<line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>' +
-                ' Download Criteria Mapping</button>' +
+                (' ' + str('js_download_criteria_mapping') + '</button>') +
                 '</div></div>';
         } else {
             // No quiz context - show question bank option
@@ -2158,16 +2198,16 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                     ' stroke="currentColor" stroke-width="2">' +
                 '<path d="M12 5v14M5 12h14"/></svg>' +
-                ' Add to Question Bank</h4>' +
-                '<p class="em-text-muted" style="margin-bottom: 12px;">Review and edit questions above, then' +
-                    ' create them in your Moodle question bank:</p>' +
+                (' ' + str('js_add_to_question_bank') + '</h4>') +
+                ('<p class="em-text-muted" style="margin-bottom: 12px;">' + str('js_review_and_edit_questions_above_then')) +
+                    (' ' + str('js_create_them_in_your_moodle_question_bank') + ':</p>') +
                 '<div class="em-flex em-flex-wrap em-gap-2">' +
                 buildCategoryDropdown() +
                 '<button type="button" id="create-questions-btn" class="aiquizmaker-btn aiquizmaker-btn-primary">' +
                 '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                     ' stroke="currentColor" stroke-width="2">' +
                 '<path d="M12 5v14M5 12h14"/></svg>' +
-                ' Create in Moodle</button>' +
+                (' ' + str('js_create_in_moodle') + '</button>') +
                 '</div></div>';
         }
 
@@ -2201,7 +2241,8 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         // supported description type since v2.0.0.
         if (qtype === 'description') {
             return '<div class="aiquizmaker-description-card" data-question-idx="' + index + '">' +
-                '<label class="aiquizmaker-question-select-label" title="Select this section heading" style="flex-shrink:0;">' +
+                ('<label class="aiquizmaker-question-select-label" title="' + str('js_select_this_section_heading') +
+                    '" style="flex-shrink:0;">') +
                 '<input type="checkbox" class="aiquizmaker-question-checkbox" data-idx="' + index + '" checked>' +
                 '</label>' +
                 '<div class="aiquizmaker-description-icon">' +
@@ -2212,7 +2253,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 '<div class="aiquizmaker-description-content">' +
                 '<span class="aiquizmaker-description-text">' + decodeHtmlEntities(q.questionText) + '</span>' +
                 '</div>' +
-                '<span class="aiquizmaker-qtype-badge aiquizmaker-qtype-description">Description</span>' +
+                ('<span class="aiquizmaker-qtype-badge aiquizmaker-qtype-description">' + str('js_description') + '</span>') +
                 '</div>';
         }
 
@@ -2232,14 +2273,14 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
 
         // Type badge
         var typeBadgeMap = {
-            'essay':       'Essay',
-            'multichoice': 'Multiple Choice',
-            'truefalse':   'True / False',
-            'matching':    'Matching',
-            'gapselect':   'Select Missing Words',
-            'shortanswer': 'Fill in the Blank'
+            'essay':       str('js_essay'),
+            'multichoice': str('js_multiple_choice'),
+            'truefalse':   str('js_true_false'),
+            'matching':    str('js_matching'),
+            'gapselect':   str('js_select_missing_words'),
+            'shortanswer': str('js_fill_in_the_blank')
         };
-        var typeBadgeLabel = typeBadgeMap[qtype] || 'Essay';
+        var typeBadgeLabel = typeBadgeMap[qtype] || str('js_essay');
         var typeBadge = '<span class="aiquizmaker-qtype-badge aiquizmaker-qtype-' + qtype + '">' + typeBadgeLabel + '</span>';
 
         // Build type-specific body
@@ -2261,7 +2302,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             });
             bodyHtml += '</div>';
             if (q.explanation) {
-                bodyHtml += '<div class="aiquizmaker-explanation"><strong>Explanation:</strong> ' +
+                bodyHtml += ('<div class="aiquizmaker-explanation"><strong>' + str('js_explanation') + ':</strong> ') +
                     decodeHtmlEntities(q.explanation) + '</div>';
             }
 
@@ -2274,25 +2315,27 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 ' 12"/></svg>';
             var blank = '<span style="display:inline-block;width:14px;height:14px;"></span>';
             bodyHtml += '<div class="aiquizmaker-mc-choices">' +
-                '<div class="aiquizmaker-mc-choice' + trueClass + '">' + (correctAnswer ? tick : blank) + ' True</div>' +
-                '<div class="aiquizmaker-mc-choice' + falseClass + '">' + (!correctAnswer ? tick : blank) + ' False</div>' +
+                '<div class="aiquizmaker-mc-choice' + trueClass + '">' + (correctAnswer ? tick : blank) + (' ' + str('js_true') +
+                    '</div>') +
+                '<div class="aiquizmaker-mc-choice' + falseClass + '">' + (!correctAnswer ? tick : blank) + (' ' +
+                    str('js_false') + '</div>') +
                 '</div>';
             if (q.explanation) {
-                bodyHtml += '<div class="aiquizmaker-explanation"><strong>Explanation:</strong> ' +
+                bodyHtml += ('<div class="aiquizmaker-explanation"><strong>' + str('js_explanation') + ':</strong> ') +
                     decodeHtmlEntities(q.explanation) + '</div>';
             }
 
         } else if (qtype === 'matching') {
             var pairs = Array.isArray(q.matchPairs) ? q.matchPairs : [];
             bodyHtml += '<table class="aiquizmaker-match-table"><thead><tr>' +
-                '<th>Term / Prompt</th><th>Match</th></tr></thead><tbody>';
+                ('<th>' + str('js_term_prompt') + '</th><th>' + str('js_match') + '</th></tr></thead><tbody>');
             pairs.forEach(function(pair) {
                 bodyHtml += '<tr><td>' + decodeHtmlEntities(pair.subquestion || '') + '</td>' +
                     '<td>' + decodeHtmlEntities(pair.subanswer || '') + '</td></tr>';
             });
             bodyHtml += '</tbody></table>';
             if (q.explanation) {
-                bodyHtml += '<div class="aiquizmaker-explanation"><strong>Explanation:</strong> ' +
+                bodyHtml += ('<div class="aiquizmaker-explanation"><strong>' + str('js_explanation') + ':</strong> ') +
                     decodeHtmlEntities(q.explanation) + '</div>';
             }
 
@@ -2309,7 +2352,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                     ? '<div class="aiquizmaker-gap-scenario">' + decodeHtmlEntities(gapScenario) + '</div>'
                     : '') +
                 (gapSentence
-                    ? '<div class="aiquizmaker-gap-answer-label"><strong>Answer (with blanks):</strong></div>' +
+                    ? ('<div class="aiquizmaker-gap-answer-label"><strong>' + str('js_answer_with_blanks') + '):</strong></div>') +
                       '<div class="aiquizmaker-question-text">' + decodeHtmlEntities(gapSentence) + '</div>'
                     : '');
             // Render gap groups: selectOptions is an array-of-arrays or object keyed by group number
@@ -2346,7 +2389,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 bodyHtml += '</div>';
             }
             if (q.generalFeedback) {
-                bodyHtml += '<div class="aiquizmaker-explanation"><strong>Feedback:</strong> ' +
+                bodyHtml += ('<div class="aiquizmaker-explanation"><strong>' + str('js_feedback') + ':</strong> ') +
                     decodeHtmlEntities(q.generalFeedback) + '</div>';
             }
 
@@ -2355,16 +2398,17 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             if (q.blankSentence) {
                 // eslint-disable-next-line max-len
                 var blankDisplay = decodeHtmlEntities(q.blankSentence).replace(/_{2,}/g, '<span class="aiquizmaker-blank-placeholder">________</span>');
-                bodyHtml += '<div class="aiquizmaker-blank-sentence"><strong>Complete the sentence:</strong> ' + blankDisplay +
+                bodyHtml += ('<div class="aiquizmaker-blank-sentence"><strong>' + str('js_complete_the_sentence') +
+                    ':</strong> ') + blankDisplay +
                     '</div>';
             }
-            bodyHtml += '<div class="aiquizmaker-accepted-answers"><strong>Accepted answers:</strong> ' +
+            bodyHtml += ('<div class="aiquizmaker-accepted-answers"><strong>' + str('js_accepted_answers') + ':</strong> ') +
                 accepted.map(function(a) {
                     return '<code>' + decodeHtmlEntities(a) + '</code>';
                 }).join(', ') +
                 '</div>';
             if (q.explanation) {
-                bodyHtml += '<div class="aiquizmaker-explanation"><strong>Explanation:</strong> ' +
+                bodyHtml += ('<div class="aiquizmaker-explanation"><strong>' + str('js_explanation') + ':</strong> ') +
                     decodeHtmlEntities(q.explanation) + '</div>';
             }
 
@@ -2398,21 +2442,21 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         // the first question after a heading to display "Question 2" instead of "Question 1").
         var html = '<div class="aiquizmaker-question-card" data-question-idx="' + index + '">' +
             '<div class="aiquizmaker-question-header">' +
-            '<label class="aiquizmaker-question-select-label" title="Select this question">' +
+            ('<label class="aiquizmaker-question-select-label" title="' + str('js_select_this_question') + '">') +
             '<input type="checkbox" class="aiquizmaker-question-checkbox" data-idx="' + index + '" checked>' +
             '</label>' +
             '<span class="aiquizmaker-question-number">' + strings.question + ' ' + questionNum + '</span>' +
             typeBadge +
             '<div class="aiquizmaker-question-actions">' +
-            '<button type="button" class="aiquizmaker-btn-icon aiquizmaker-edit-question-btn" title="Edit' +
-                ' question" data-idx="' + index + '">' +
+            '<button type="button" class="aiquizmaker-btn-icon aiquizmaker-edit-question-btn" title="' +
+                str('js_edit_this_question') + '" data-idx="' + index + '">' +
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
                 ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">' +
             '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121' +
                 ' 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>' +
             '</button>' +
-            '<button type="button" class="aiquizmaker-btn-icon aiquizmaker-regenerate-btn" title="Regenerate' +
-                ' this question" data-idx="' + index + '">' +
+            '<button type="button" class="aiquizmaker-btn-icon aiquizmaker-regenerate-btn" title="' +
+                str('js_regenerate_this_question') + '" data-idx="' + index + '">' +
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
                 ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">' +
             '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1' +
@@ -2445,7 +2489,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         }).map(function(q) {
             // Defensive: if a gapselect question somehow lost its questionText, restore a safe fallback.
             if (q.moodleQuestionType === 'gapselect' && !q.questionText) {
-                return Object.assign({}, q, {questionText: 'Complete the sentence by selecting the correct words.'});
+                return Object.assign({}, q, {questionText: str('js_complete_the_sentence_by_selecting_the_c')});
             }
             return q;
         });
@@ -2470,7 +2514,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         var selected = $('.aiquizmaker-question-checkbox:checked').length;
         var svgPlus = '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"' +
             ' fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>';
-        var label = 'Add ' + selected + ' of ' + total + ' to Quiz';
+        var label = (str('js_add') + ' ') + selected + ' of ' + total + (' ' + str('js_to_quiz'));
         $('#add-to-quiz-btn').html(svgPlus + ' ' + label);
         $('#aiquizmaker-selection-count').text(selected + ' of ' + total + ' selected');
         var allChk = $('#aiquizmaker-select-all-chk');
@@ -2488,14 +2532,14 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
      */
     function addQuestionsToQuiz() {
         if (lastGeneratedQuestions.length === 0) {
-            showAlert('error', 'No questions', 'Please generate questions first.');
+            showAlert('error', str('js_no_questions_2'), str('js_please_generate_questions_first'));
             return;
         }
 
         // Fix 1: Only add teacher-selected questions.
         var selectedQuestions = getSelectedQuestions();
         if (selectedQuestions.length === 0) {
-            showAlert('warning', 'No questions selected', 'Please tick at least one question using the checkboxes before adding.');
+            showAlert('warning', str('js_no_questions_selected'), str('js_please_tick_at_least_one_question_using_2'));
             return;
         }
 
@@ -2503,32 +2547,25 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         btn.prop('disabled', true).html(
             '<svg class="em-spinner" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                 ' stroke="currentColor" stroke-width="2" width="16" height="16">' +
-            '<circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg> Adding...'
+            ('<circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg> ' + str('js_adding'))
         );
 
-        $.ajax({
-            url: config.ajaxurl,
-            method: 'POST',
-            data: {
+        callAction({
                 action: 'addtoquiz',
-                sesskey: config.sesskey,
                 cmid: config.cmid,
                 questions: JSON.stringify(selectedQuestions)
-            },
-            dataType: 'json',
-            timeout: 60000
-        }).done(function(response) {
+            }).done(function(response) {
             if (response.success) {
                 // F3: Surface skip/error details to teacher after addtoquiz so they know if questions were omitted.
                 var atqSkipDetail = '';
                 if (response.skipped && response.skipped.length > 0) {
-                    atqSkipDetail = response.skipped.length + ' question(s) skipped (invalid content). ';
+                    atqSkipDetail = response.skipped.length + (' ' + str('js_question_s_skipped_invalid_content') + ' ');
                 }
                 if (response.errors && response.errors.length > 0) {
-                    atqSkipDetail += 'Errors: ' + response.errors.join('; ');
+                    atqSkipDetail += (str('js_errors') + ': ') + response.errors.join('; ');
                 }
-                showAlert('success', 'Questions Added', response.added + ' question(s) added to ' +
-                    (response.quizName || 'your quiz') + '. ' + atqSkipDetail);
+                showAlert('success', str('js_questions_added'), response.added + (' ' + str('js_question_s_added_to') + ' ') +
+                    (response.quizName || str('js_your_quiz')) + '. ' + atqSkipDetail);
                 $('#create-questions-section').html(
                     '<div class="aiquizmaker-section aiquizmaker-success-section">' +
                     '<div class="aiquizmaker-quiz-success">' +
@@ -2536,43 +2573,47 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                         ' stroke="currentColor" stroke-width="2">' +
                     '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>' +
                     '<div class="aiquizmaker-quiz-success-text">' +
-                    '<h4>Questions Added to Quiz!</h4>' +
-                    '<p>' + response.added + ' questions added to <strong>' + (response.quizName || 'your quiz') + '</strong>.' +
+                    ('<h4>' + str('js_questions_added_to_quiz') + '</h4>') +
+                    '<p>' + response.added + (' ' + str('js_questions_added_to') + ' <strong>') +
+                        (response.quizName || str('js_your_quiz')) + '</strong>.' +
                     (atqSkipDetail ? ' <em>' + atqSkipDetail + '</em>' : '') + '</p>' +
                     '</div></div>' +
                     '<div class="em-flex em-flex-wrap em-gap-2" style="margin-top: 16px;">' +
-                    // eslint-disable-next-line max-len
-                    '<a href="' + M.cfg.wwwroot + '/mod/quiz/edit.php?cmid=' + config.cmid + '" class="aiquizmaker-btn aiquizmaker-btn-primary">' +
+
+                    '<a href="' + M.cfg.wwwroot + '/mod/quiz/edit.php?cmid=' + config.cmid +
+                        '" class="aiquizmaker-btn aiquizmaker-btn-primary">' +
                     '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                         ' stroke="currentColor" stroke-width="2">' +
                     '<polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg>' +
-                    ' Return to Quiz</a>' +
+                    (' ' + str('js_return_to_quiz') + '</a>') +
                     '<button type="button" id="download-excel-inline-btn" class="aiquizmaker-btn aiquizmaker-btn-secondary">' +
                     '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                         ' stroke="currentColor" stroke-width="2">' +
                     '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>' +
                     '<line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>' +
-                    ' Download Criteria Mapping</button>' +
+                    (' ' + str('js_download_criteria_mapping') + '</button>') +
                     '</div></div>'
                 );
             } else {
-                var atqErrMsg = response.error || 'Failed to add questions to quiz.';
+                var atqErrMsg = response.error || str('js_failed_to_add_questions_to_quiz');
                 if (response.skipped && response.skipped.length > 0) {
-                    atqErrMsg += ' Skipped: ' + response.skipped.join('; ');
+                    atqErrMsg += (' ' + str('js_skipped') + ': ') + response.skipped.join('; ');
                 }
-                showAlert('error', 'Error', atqErrMsg);
+                showAlert('error', str('js_error'), atqErrMsg);
                 btn.prop('disabled', false).html(
                     '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                         ' stroke="currentColor" stroke-width="2">' +
-                    '<path d="M12 5v14M5 12h14"/></svg> Add ' + selectedQuestions.length + ' Questions to Quiz'
+                    ('<path d="M12 5v14M5 12h14"/></svg> ' + str('js_add') + ' ') + selectedQuestions.length + (' ' +
+                        str('js_questions_to_quiz'))
                 );
             }
         }).fail(function() {
-            showAlert('error', 'Error', 'Connection failed. Please try again.');
+            showAlert('error', str('js_error'), str('js_connection_failed_please_try_again'));
             btn.prop('disabled', false).html(
                 '<svg class="em-icon-sm" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                     ' stroke="currentColor" stroke-width="2">' +
-                '<path d="M12 5v14M5 12h14"/></svg> Add ' + selectedQuestions.length + ' Questions to Quiz'
+                ('<path d="M12 5v14M5 12h14"/></svg> ' + str('js_add') + ' ') + selectedQuestions.length + (' ' +
+                    str('js_questions_to_quiz'))
             );
         });
     }
@@ -2595,26 +2636,20 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
 
         // V3.16.44: Defensive  -  ensure gapselect questionText is always present.
         var singleQPayload = (q.moodleQuestionType === 'gapselect' && !q.questionText)
-            ? Object.assign({}, q, {questionText: 'Complete the sentence by selecting the correct words.'})
+            ? Object.assign({}, q, {questionText: str('js_complete_the_sentence_by_selecting_the_c')})
             : q;
 
-        $.ajax({
-            url: config.ajaxurl,
-            method: 'POST',
-            data: {
+        callAction({
                 action: 'addtoquiz',
-                sesskey: config.sesskey,
                 cmid: config.cmid,
                 questions: JSON.stringify([singleQPayload])
-            },
-            dataType: 'json',
-            timeout: 60000
-        }).done(function(response) {
+            }).done(function(response) {
             btn.prop('disabled', false).removeClass('is-loading');
             if (response.success && response.added > 0) {
-                showAlert('success', 'Question Added', 'Question ' + (index + 1) + ' added to ' +
-                    (response.quizName || 'your quiz') + '.');
-                btn.addClass('aiquizmaker-add-single-done').attr('title', 'Added to quiz');
+                showAlert('success', str('js_question_added'), (str('js_question') + ' ') + (index + 1) + (' ' +
+                    str('js_added_to') + ' ') +
+                    (response.quizName || str('js_your_quiz')) + '.');
+                btn.addClass('aiquizmaker-add-single-done').attr('title', str('js_added_to_quiz'));
                 btn.html(
                     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                         ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' +
@@ -2622,11 +2657,11 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                     '<polyline points="20 6 9 17 4 12"/></svg>'
                 );
             } else {
-                showAlert('error', 'Error', response.error || 'Failed to add question to quiz.');
+                showAlert('error', str('js_error'), response.error || str('js_failed_to_add_question_to_quiz'));
             }
         }).fail(function() {
             btn.prop('disabled', false).removeClass('is-loading');
-            showAlert('error', 'Error', 'Connection failed. Please try again.');
+            showAlert('error', str('js_error'), str('js_connection_failed_please_try_again'));
         });
     }
 
@@ -2655,15 +2690,16 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         var checkedAttr = choice.isCorrect ? ' checked' : '';
         var canRemove = total > 2;
         var removeBtn = canRemove
-            ? '<button type="button" class="aiquizmaker-btn-icon aiquizmaker-remove-choice-btn" title="Remove choice">' +
+            ? ('<button type="button" class="aiquizmaker-btn-icon aiquizmaker-remove-choice-btn" title="' +
+                str('js_remove_choice') + '">') +
               '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
                   ' stroke-width="2" width="16" height="16">' +
               '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>'
             : '<span class="aiquizmaker-choice-remove-placeholder"></span>';
         return '<div class="aiquizmaker-edit-choice-row" data-choice-idx="' + ci + '">' +
             '<span class="aiquizmaker-edit-choice-letter">' + letter + '</span>' +
-            '<input type="radio" name="edit-mc-correct" class="aiquizmaker-edit-choice-correct" title="Mark as' +
-                ' correct answer"' + checkedAttr + '>' +
+            '<input type="radio" name="edit-mc-correct" class="aiquizmaker-edit-choice-correct" title="' +
+                str('js_mark_as_correct_answer') + '"' + checkedAttr + '>' +
             '<input type="text" class="aiquizmaker-edit-choice-text" placeholder="Choice text..." value="' +
                 escapeAttr(choice.text) + '">' +
             removeBtn +
@@ -2689,9 +2725,10 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
     function buildPairEditRow(pair, pi) {
         return '<div class="aiquizmaker-edit-pair-row" data-pair-idx="' + pi + '">' +
             '<div class="aiquizmaker-edit-pair-col">' +
-            '<label class="aiquizmaker-edit-pair-label">Term / Prompt</label>' +
-            // eslint-disable-next-line max-len
-            '<input type="text" class="aiquizmaker-edit-pair-subquestion" value="' + escapeAttr(pair.subquestion) + '" placeholder="Term or prompt...">' +
+            ('<label class="aiquizmaker-edit-pair-label">' + str('js_term_prompt') + '</label>') +
+
+            '<input type="text" class="aiquizmaker-edit-pair-subquestion" value="' + escapeAttr(pair.subquestion) +
+                '" placeholder="Term or prompt...">' +
             '</div>' +
             '<div class="aiquizmaker-edit-pair-arrow">' +
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
@@ -2699,11 +2736,13 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>' +
             '</div>' +
             '<div class="aiquizmaker-edit-pair-col">' +
-            '<label class="aiquizmaker-edit-pair-label">Match / Answer</label>' +
-            // eslint-disable-next-line max-len
-            '<input type="text" class="aiquizmaker-edit-pair-subanswer" value="' + escapeAttr(pair.subanswer) + '" placeholder="Matching answer...">' +
+            ('<label class="aiquizmaker-edit-pair-label">' + str('js_match_answer') + '</label>') +
+
+            '<input type="text" class="aiquizmaker-edit-pair-subanswer" value="' + escapeAttr(pair.subanswer) +
+                '" placeholder="Matching answer...">' +
             '</div>' +
-            '<button type="button" class="aiquizmaker-btn-icon aiquizmaker-remove-pair-btn" title="Remove pair">' +
+            ('<button type="button" class="aiquizmaker-btn-icon aiquizmaker-remove-pair-btn" title="' + str('js_remove_pair') +
+                '">') +
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
                 ' stroke-width="2" width="16" height="16">' +
             '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>' +
@@ -2726,26 +2765,28 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         var optionsHtml = '';
         group.forEach(function(opt, oi) {
             var badge = oi === 0
-                ? '<span class="aiquizmaker-gap-correct-badge">Correct</span>'
-                : '<span class="aiquizmaker-gap-distractor-badge">Distractor</span>';
+                ? ('<span class="aiquizmaker-gap-correct-badge">' + str('js_correct') + '</span>')
+                : ('<span class="aiquizmaker-gap-distractor-badge">' + str('js_distractor') + '</span>');
             var removeBtn = oi > 0
-                ? '<button type="button" class="aiquizmaker-btn-icon aiquizmaker-remove-gap-opt-btn" title="Remove option">' +
+                ? ('<button type="button" class="aiquizmaker-btn-icon aiquizmaker-remove-gap-opt-btn" title="' +
+                    str('js_remove_option') + '">') +
                   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                       ' stroke="currentColor" stroke-width="2" width="16" height="16">' +
                   '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>'
                 : '';
             optionsHtml += '<div class="aiquizmaker-edit-gap-option" data-opt-idx="' + oi + '">' +
                 badge +
-                // eslint-disable-next-line max-len
-                '<input type="text" class="aiquizmaker-edit-gap-opt-text" value="' + escapeAttr(opt) + '" placeholder="Option text...">' +
+
+                '<input type="text" class="aiquizmaker-edit-gap-opt-text" value="' + escapeAttr(opt) +
+                    '" placeholder="Option text...">' +
                 removeBtn +
                 '</div>';
         });
         return '<div class="aiquizmaker-edit-gap-group" data-group-idx="' + gi + '">' +
-            '<div class="aiquizmaker-gap-group-header"><strong>Gap [[' + groupNum + ']]</strong></div>' +
+            '<div class="aiquizmaker-gap-group-header"><strong>' + str('js_gap') + ' [[' + groupNum + ']]</strong></div>' +
             '<div class="aiquizmaker-edit-gap-options">' + optionsHtml + '</div>' +
             '<button type="button" class="aiquizmaker-btn aiquizmaker-btn-outline aiquizmaker-add-gap-opt-btn"' +
-                ' data-group="' + gi + '">+ Add Distractor</button>' +
+                ' data-group="' + gi + '">+ ' + str('js_add_distractor') + '</button>' +
             '</div>';
     }
 
@@ -2758,9 +2799,11 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
     function buildAnswerEditRow(ans, ai) {
         return '<div class="aiquizmaker-edit-answer-row" data-answer-idx="' + ai + '">' +
             '<span class="aiquizmaker-answer-num">' + (ai + 1) + '.</span>' +
-            // eslint-disable-next-line max-len
-            '<input type="text" class="aiquizmaker-edit-answer-text" value="' + escapeAttr(ans) + '" placeholder="Accepted answer...">' +
-            '<button type="button" class="aiquizmaker-btn-icon aiquizmaker-remove-answer-btn" title="Remove answer">' +
+
+            '<input type="text" class="aiquizmaker-edit-answer-text" value="' + escapeAttr(ans) +
+                '" placeholder="Accepted answer...">' +
+            ('<button type="button" class="aiquizmaker-btn-icon aiquizmaker-remove-answer-btn" title="' +
+                str('js_remove_answer') + '">') +
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
                 ' stroke-width="2" width="16" height="16">' +
             '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>' +
@@ -2781,11 +2824,13 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
 
         return '<div class="aiquizmaker-edit-rubric-row" data-rubric-idx="' + rIdx + '">' +
             '<div class="aiquizmaker-rubric-row-header">' +
-            '<span class="aiquizmaker-rubric-label">Criterion ' + (rIdx + 1) + '</span>' +
+            ('<span class="aiquizmaker-rubric-label">' + str('js_criterion') + ' ') + (rIdx + 1) + '</span>' +
             '<div class="aiquizmaker-rubric-controls">' +
-            '<select class="aiquizmaker-edit-rubric-marks" title="Marks for this criterion">' + marksOptions + '</select>' +
+            ('<select class="aiquizmaker-edit-rubric-marks" title="' + str('js_marks_for_this_criterion') + '">') +
+                marksOptions + '</select>' +
             '<span class="aiquizmaker-marks-suffix">mark(s)</span>' +
-            '<button type="button" class="aiquizmaker-btn-icon aiquizmaker-remove-rubric-btn" title="Remove criterion">' +
+            ('<button type="button" class="aiquizmaker-btn-icon aiquizmaker-remove-rubric-btn" title="' +
+                str('js_remove_criterion') + '">') +
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
                 ' stroke-width="2" width="16" height="16">' +
             '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
@@ -2814,7 +2859,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
     function reindexRubricRows() {
         $('.aiquizmaker-edit-rubric-row').each(function(idx) {
             $(this).attr('data-rubric-idx', idx);
-            $(this).find('.aiquizmaker-rubric-label').text('Criterion ' + (idx + 1));
+            $(this).find('.aiquizmaker-rubric-label').text((str('js_criterion') + ' ') + (idx + 1));
         });
     }
 
@@ -2834,14 +2879,15 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
 
         // --- Question text label varies by type ---
         var textLabelMap = {
-            'shortanswer': 'Question Text: <span class="aiquizmaker-field-hint">(the question being asked  - ' +
-                ' the fill-in-blank sentence is below)</span>',
-            'gapselect': 'Sentence with Gap Placeholders: <span class="aiquizmaker-field-hint">(use [[1]],' +
-                ' [[2]] etc. as drop-down placeholders)</span>',
-            'matching':  'Question / Instruction Text:',
-            'essay':     'Question Text:'
+            'shortanswer': (str('js_question_text') + ': <span class="aiquizmaker-field-hint">(' +
+                str('js_the_question_being_asked') + ' ') +
+                (' ' + str('js_the_fill_in_blank_sentence_is_below') + ')</span>'),
+            'gapselect': (str('js_sentence_with_gap_placeholders') + ': <span class="aiquizmaker-field-hint">(use [[1]],') +
+                (' ' + str('js_2_etc_as_drop_down_placeholders') + ')</span>'),
+            'matching':  (str('js_question_instruction_text') + ':'),
+            'essay':     (str('js_question_text') + ':')
         };
-        var textLabel = textLabelMap[qtype] || 'Question Text:';
+        var textLabel = textLabelMap[qtype] || (str('js_question_text') + ':');
 
         var questionTextField =
             '<div class="aiquizmaker-edit-field">' +
@@ -2866,8 +2912,9 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             typeBodyHtml =
                 '<div class="aiquizmaker-edit-field">' +
                 '<div class="aiquizmaker-rubric-header">' +
-                '<label>Marking Criteria:</label>' +
-                '<span class="aiquizmaker-total-marks-badge">Total: <strong id="edit-modal-total-marks">' + totalMarks +
+                ('<label>' + str('js_marking_criteria') + ':</label>') +
+                ('<span class="aiquizmaker-total-marks-badge">' + str('js_total') + ': <strong id="edit-modal-total-marks">') +
+                    totalMarks +
                     '</strong> marks</span>' +
                 '</div>' +
                 '<div id="edit-rubric-container">' + rubricFields + '</div>' +
@@ -2876,7 +2923,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
                     ' stroke-width="2" width="16" height="16">' +
                 '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>' +
-                ' Add Criterion</button>' +
+                (' ' + str('js_add_criterion') + '</button>') +
                 '</div>';
 
         } else if (qtype === 'multichoice') {
@@ -2895,18 +2942,19 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             });
             typeBodyHtml =
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>Answer Choices: <span class="aiquizmaker-field-hint">(select the radio button next to' +
-                    ' the correct answer)</span></label>' +
+                ('<label>' + str('js_answer_choices') + ': <span class="aiquizmaker-field-hint">(' +
+                    str('js_select_the_radio_button_next_to')) +
+                    (' ' + str('js_the_correct_answer') + ')</span></label>') +
                 '<div id="edit-choices-container">' + choicesHtml + '</div>' +
                 '<button type="button" class="aiquizmaker-btn aiquizmaker-btn-outline' +
                     ' aiquizmaker-add-rubric-btn" id="add-choice-btn">' +
                 '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
                     ' stroke-width="2" width="16" height="16">' +
                 '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>' +
-                ' Add Choice</button>' +
+                (' ' + str('js_add_choice') + '</button>') +
                 '</div>' +
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>Explanation / General Feedback:</label>' +
+                ('<label>' + str('js_explanation_general_feedback') + ':</label>') +
                 '<textarea id="edit-explanation" rows="2">' + decodeHtmlEntities(q.explanation || '') + '</textarea>' +
                 '</div>';
 
@@ -2916,26 +2964,26 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             var tfFalse = !tfCorrect ? ' checked' : '';
             typeBodyHtml =
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>Correct Answer:</label>' +
+                ('<label>' + str('js_correct_answer') + ':</label>') +
                 '<div class="aiquizmaker-tf-options">' +
                 '<label class="aiquizmaker-tf-label"><input type="radio" name="edit-tf-answer" value="true"' + tfTrue +
-                    '> True</label>' +
+                    '> ' + str('js_true') + '</label>' +
                 '<label class="aiquizmaker-tf-label"><input type="radio" name="edit-tf-answer" value="false"' + tfFalse +
-                    '> False</label>' +
+                    '> ' + str('js_false') + '</label>' +
                 '</div>' +
                 '</div>' +
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>Feedback shown when student answers True:</label>' +
+                ('<label>' + str('js_feedback_shown_when_student_answers_true') + ':</label>') +
                 '<input type="text" id="edit-true-feedback" class="aiquizmaker-edit-text-input" value="' +
                     escapeAttr(q.trueAnswerFeedback || '') + '">' +
                 '</div>' +
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>Feedback shown when student answers False:</label>' +
+                ('<label>' + str('js_feedback_shown_when_student_answers_fals') + ':</label>') +
                 '<input type="text" id="edit-false-feedback" class="aiquizmaker-edit-text-input" value="' +
                     escapeAttr(q.falseAnswerFeedback || '') + '">' +
                 '</div>' +
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>Explanation / General Feedback:</label>' +
+                ('<label>' + str('js_explanation_general_feedback') + ':</label>') +
                 '<textarea id="edit-explanation" rows="2">' + decodeHtmlEntities(q.explanation || '') + '</textarea>' +
                 '</div>';
 
@@ -2950,18 +2998,19 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             });
             typeBodyHtml =
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>Match Pairs: <span class="aiquizmaker-field-hint">(each row is one term and its' +
-                    ' matching answer)</span></label>' +
+                ('<label>' + str('js_match_pairs') + ': <span class="aiquizmaker-field-hint">(' +
+                    str('js_each_row_is_one_term_and_its')) +
+                    (' ' + str('js_matching_answer') + ')</span></label>') +
                 '<div id="edit-pairs-container">' + pairsHtml + '</div>' +
                 '<button type="button" class="aiquizmaker-btn aiquizmaker-btn-outline' +
                     ' aiquizmaker-add-rubric-btn" id="add-pair-btn">' +
                 '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
                     ' stroke-width="2" width="16" height="16">' +
                 '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>' +
-                ' Add Pair</button>' +
+                (' ' + str('js_add_pair') + '</button>') +
                 '</div>' +
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>Explanation / General Feedback:</label>' +
+                ('<label>' + str('js_explanation_general_feedback') + ':</label>') +
                 '<textarea id="edit-explanation" rows="2">' + decodeHtmlEntities(q.explanation || '') + '</textarea>' +
                 '</div>';
 
@@ -2988,12 +3037,13 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             });
             typeBodyHtml =
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>Gap Groups: <span class="aiquizmaker-field-hint">(the first option in each group is the' +
-                    ' correct answer; add distractors below it)</span></label>' +
+                ('<label>' + str('js_gap_groups') + ': <span class="aiquizmaker-field-hint">(' +
+                    str('js_the_first_option_in_each_group_is_the')) +
+                    (' ' + str('js_correct_answer_add_distractors_below_it') + ')</span></label>') +
                 '<div id="edit-gap-groups">' + groupsHtml + '</div>' +
                 '</div>' +
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>General Feedback:</label>' +
+                ('<label>' + str('js_general_feedback') + ':</label>') +
                 '<textarea id="edit-general-feedback" rows="2">' + decodeHtmlEntities(q.generalFeedback || '') + '</textarea>' +
                 '</div>';
 
@@ -3008,23 +3058,25 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             });
             typeBodyHtml =
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>Fill-in-the-Blank Sentence: <span class="aiquizmaker-field-hint">(use ___ for the blank' +
-                    '  -  shown below the question)</span></label>' +
+                ('<label>' + str('js_fill_in_the_blank_sentence') + ': <span class="aiquizmaker-field-hint">(' +
+                    str('js_use_for_the_blank')) +
+                    ('  -  ' + str('js_shown_below_the_question') + ')</span></label>') +
                 '<textarea id="edit-blank-sentence" rows="2">' + decodeHtmlEntities(q.blankSentence || '') + '</textarea>' +
                 '</div>' +
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>Accepted Answers: <span class="aiquizmaker-field-hint">(first is the primary correct' +
-                    ' answer; all listed answers are accepted)</span></label>' +
+                ('<label>' + str('js_accepted_answers_2') + ': <span class="aiquizmaker-field-hint">(' +
+                    str('js_first_is_the_primary_correct')) +
+                    (' ' + str('js_answer_all_listed_answers_are_accepted') + ')</span></label>') +
                 '<div id="edit-answers-container">' + answersHtml + '</div>' +
                 '<button type="button" class="aiquizmaker-btn aiquizmaker-btn-outline' +
                     ' aiquizmaker-add-rubric-btn" id="add-answer-btn">' +
                 '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
                     ' stroke-width="2" width="16" height="16">' +
                 '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>' +
-                ' Add Answer</button>' +
+                (' ' + str('js_add_answer') + '</button>') +
                 '</div>' +
                 '<div class="aiquizmaker-edit-field">' +
-                '<label>Explanation / General Feedback:</label>' +
+                ('<label>' + str('js_explanation_general_feedback') + ':</label>') +
                 '<textarea id="edit-explanation" rows="2">' + decodeHtmlEntities(q.explanation || '') + '</textarea>' +
                 '</div>';
         }
@@ -3033,7 +3085,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             '<div class="aiquizmaker-modal-overlay" id="edit-modal-overlay">' +
             '<div class="aiquizmaker-modal aiquizmaker-modal-wide">' +
             '<div class="aiquizmaker-modal-header">' +
-            '<h3>Edit Question ' + (index + 1) + '</h3>' +
+            ('<h3>' + str('js_edit_question') + ' ') + (index + 1) + '</h3>' +
             '<button type="button" class="aiquizmaker-modal-close" id="close-edit-modal">&times;</button>' +
             '</div>' +
             '<div class="aiquizmaker-modal-body">' +
@@ -3041,9 +3093,10 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             typeBodyHtml +
             '</div>' +
             '<div class="aiquizmaker-modal-footer">' +
-            '<button type="button" class="aiquizmaker-btn aiquizmaker-btn-secondary" id="cancel-edit-modal">Cancel</button>' +
+            ('<button type="button" class="aiquizmaker-btn aiquizmaker-btn-secondary" id="cancel-edit-modal">' +
+                str('js_cancel') + '</button>') +
             '<button type="button" class="aiquizmaker-btn aiquizmaker-btn-primary" id="save-edit-modal" data-idx="' + index +
-                '">Save Changes</button>' +
+                '">' + str('js_save_changes') + '</button>' +
             '</div>' +
             '</div></div>';
 
@@ -3072,7 +3125,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             });
             $('#edit-rubric-container').on('click', '.aiquizmaker-remove-rubric-btn', function() {
                 if ($('.aiquizmaker-edit-rubric-row').length <= 1) {
-                    showAlert('warning', 'Cannot Remove', 'At least one marking criterion is required.');
+                    showAlert('warning', str('js_cannot_remove'), str('js_at_least_one_marking_criterion_is_requir'));
                     return;
                 }
                 $(this).closest('.aiquizmaker-edit-rubric-row').remove();
@@ -3093,7 +3146,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             });
             $('#edit-choices-container').on('click', '.aiquizmaker-remove-choice-btn', function() {
                 if ($('#edit-choices-container .aiquizmaker-edit-choice-row').length <= 2) {
-                    showAlert('warning', 'Cannot Remove', 'At least two answer choices are required.');
+                    showAlert('warning', str('js_cannot_remove'), str('js_at_least_two_answer_choices_are_required'));
                     return;
                 }
                 $(this).closest('.aiquizmaker-edit-choice-row').remove();
@@ -3109,7 +3162,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             });
             $('#edit-pairs-container').on('click', '.aiquizmaker-remove-pair-btn', function() {
                 if ($('#edit-pairs-container .aiquizmaker-edit-pair-row').length <= 2) {
-                    showAlert('warning', 'Cannot Remove', 'At least two pairs are required for matching questions.');
+                    showAlert('warning', str('js_cannot_remove'), str('js_at_least_two_pairs_are_required_for_matc'));
                     return;
                 }
                 $(this).closest('.aiquizmaker-edit-pair-row').remove();
@@ -3125,9 +3178,11 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 var count = group.find('.aiquizmaker-edit-gap-option').length;
                 var newOpt =
                     '<div class="aiquizmaker-edit-gap-option" data-opt-idx="' + count + '">' +
-                    '<span class="aiquizmaker-gap-distractor-badge">Distractor</span>' +
-                    '<input type="text" class="aiquizmaker-edit-gap-opt-text" value="" placeholder="Option text...">' +
-                    '<button type="button" class="aiquizmaker-btn-icon aiquizmaker-remove-gap-opt-btn" title="Remove option">' +
+                    ('<span class="aiquizmaker-gap-distractor-badge">' + str('js_distractor') + '</span>') +
+                    ('<input type="text" class="aiquizmaker-edit-gap-opt-text" value="" placeholder="' + str('js_option_text') +
+                        '">') +
+                    ('<button type="button" class="aiquizmaker-btn-icon aiquizmaker-remove-gap-opt-btn" title="' +
+                        str('js_remove_option') + '">') +
                     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"' +
                         ' stroke="currentColor" stroke-width="2" width="16" height="16">' +
                     '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>' +
@@ -3147,7 +3202,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             });
             $('#edit-answers-container').on('click', '.aiquizmaker-remove-answer-btn', function() {
                 if ($('#edit-answers-container .aiquizmaker-edit-answer-row').length <= 1) {
-                    showAlert('warning', 'Cannot Remove', 'At least one accepted answer is required.');
+                    showAlert('warning', str('js_cannot_remove'), str('js_at_least_one_accepted_answer_is_required'));
                     return;
                 }
                 $(this).closest('.aiquizmaker-edit-answer-row').remove();
@@ -3187,7 +3242,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 }
             });
             if (newRubric.length === 0) {
-                showAlert('warning', 'Cannot Save', 'At least one marking criterion with a description is required.');
+                showAlert('warning', str('js_cannot_save'), str('js_at_least_one_marking_criterion_with_a_de'));
                 return;
             }
             q.rubric = newRubric;
@@ -3208,13 +3263,13 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 });
             });
             if (newChoices.length < 2) {
-                showAlert('warning', 'Cannot Save', 'At least two answer choices are required.');
+                showAlert('warning', str('js_cannot_save'), str('js_at_least_two_answer_choices_are_required'));
                 return;
             }
             if (correctIdx < 0 || !newChoices.some(function(c) {
                 return c.isCorrect;
             })) {
-                showAlert('warning', 'Cannot Save', 'Please select a correct answer by clicking a radio button.');
+                showAlert('warning', str('js_cannot_save'), str('js_please_select_a_correct_answer_by_clicki'));
                 return;
             }
             q.choices = newChoices;
@@ -3224,7 +3279,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         } else if (qtype === 'truefalse') {
             var tfVal = $('input[name="edit-tf-answer"]:checked').val();
             if (!tfVal) {
-                showAlert('warning', 'Cannot Save', 'Please select True or False as the correct answer.');
+                showAlert('warning', str('js_cannot_save'), str('js_please_select_true_or_false_as_the_corre'));
                 return;
             }
             q.correctAnswer = (tfVal === 'true');
@@ -3243,7 +3298,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 }
             });
             if (newPairs.length < 2) {
-                showAlert('warning', 'Cannot Save', 'At least two match pairs are required.');
+                showAlert('warning', str('js_cannot_save'), str('js_at_least_two_match_pairs_are_required'));
                 return;
             }
             q.matchPairs = newPairs;
@@ -3268,7 +3323,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 // Restore questionText  -  mutation at the top of this function must be rolled back
                 // when we return early, otherwise the [[n]] placeholders may be lost.
                 q.questionText = originalQuestionText;
-                showAlert('warning', 'Cannot Save', 'At least one gap group with options is required.');
+                showAlert('warning', str('js_cannot_save'), str('js_at_least_one_gap_group_with_options_is_r'));
                 return;
             }
             // Validate placeholder count matches group count
@@ -3276,9 +3331,10 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             if (placeholderCount !== newGroups.length) {
                 // Restore questionText before returning to prevent partial state corruption.
                 q.questionText = originalQuestionText;
-                showAlert('warning', 'Placeholder Mismatch',
-                    'The sentence contains ' + placeholderCount + ' placeholder(s) ([[1]], [[2]] etc.) but you have ' +
-                    newGroups.length + ' gap group(s). Please make them match.');
+                showAlert('warning', str('js_placeholder_mismatch'),
+                    (str('js_the_sentence_contains') + ' ') + placeholderCount + (' ' +
+                        str('js_placeholder_s_1_2_etc_but_you_have') + ' ') +
+                    newGroups.length + (' ' + str('js_gap_group_s_please_make_them_match')));
                 return;
             }
             q.selectOptions = newGroups;
@@ -3294,7 +3350,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 }
             });
             if (newAnswers.length === 0) {
-                showAlert('warning', 'Cannot Save', 'At least one accepted answer is required.');
+                showAlert('warning', str('js_cannot_save'), str('js_at_least_one_accepted_answer_is_required'));
                 return;
             }
             q.blankSentence = $('#edit-blank-sentence').val().trim();
@@ -3307,7 +3363,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         var cardEl = $('#questions-list .aiquizmaker-question-card[data-question-idx="' + index + '"]');
         cardEl.replaceWith(buildQuestionCard(q, index));
         $('#edit-modal-overlay').remove();
-        showAlert('success', 'Saved', 'Question updated. Click "Add to Quiz" or "Create in Moodle" to save to your LMS.');
+        showAlert('success', str('js_saved'), str('js_question_updated'));
     }
 
     /**
@@ -3336,14 +3392,13 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             var questionText = q.originalQuestionText || q.questionText || '';
             if (!questionText) {
                 btn.prop('disabled', false).removeClass('is-loading');
-                showAlert('error', 'Error', 'Original question text not available for regeneration.');
+                showAlert('error', str('js_error'), str('js_original_question_text_not_available_for'));
                 return;
             }
 
             var workplaceContextEnabled = isWorkplaceContextEnabled();
             var postData = {
                 action: 'generatefromquestions',
-                sesskey: config.sesskey,
                 cmid: config.cmid || 0,
                 questions: JSON.stringify([{text: questionText, modelAnswer: q.modelAnswer || ''}]),
                 workplaceContextEnabled: workplaceContextEnabled ? '1' : '0',
@@ -3376,13 +3431,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                 postData.jobLevel = '';
             }
 
-            $.ajax({
-                url: config.ajaxurl,
-                method: 'POST',
-                data: postData,
-                dataType: 'json',
-                timeout: 120000
-            }).done(function(response) {
+            callAction(postData).done(function(response) {
                 btn.prop('disabled', false).removeClass('is-loading');
                 if (response.success && response.questions && response.questions.length > 0) {
                     var regenerated = response.questions[0];
@@ -3396,25 +3445,22 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                     lastGeneratedQuestions[index] = regenerated;
                     cardEl.replaceWith(buildQuestionCard(regenerated, index));
                     updateCredits(response.credits);
-                    showAlert('success', 'Regenerated', 'Question ' + (index + 1) + ' has been regenerated.');
+                    showAlert('success', str('js_regenerated'), (str('js_question') + ' ') + (index + 1) +
+                        ' has been regenerated.');
                 } else {
-                    showAlert('error', 'Error', response.error || 'Failed to regenerate question.');
+                    showAlert('error', str('js_error'), response.error || str('js_failed_to_regenerate_question'));
                 }
             }).fail(function() {
                 btn.prop('disabled', false).removeClass('is-loading');
-                showAlert('error', 'Error', 'Connection failed. Please try again.');
+                showAlert('error', str('js_error'), str('js_connection_failed_please_try_again'));
             });
 
         } else {
             // Criteria mode: use the original regenerate action.
             var formData = collectFormData();
 
-            $.ajax({
-                url: config.ajaxurl,
-                method: 'POST',
-                data: {
+            callAction({
                     action: 'regenerate',
-                    sesskey: config.sesskey,
                     criterionText: q.criteriaReference,
                     // V3.16.48: Send workplaceContextEnabled so PHP does not strip workplace
                     // context fields when the teacher has them configured. Previously omitted,
@@ -3436,10 +3482,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                     // V3.16.50: Send full version history to prevent A -> B -> A regenerate loop.
                     previousQuestionText: (q._generatedVersions ||
                         []).concat([q.questionText || '']).filter(Boolean).join('\n---PREV---\n').slice(0, 2000)
-                },
-                dataType: 'json',
-                timeout: 120000
-            }).done(function(response) {
+                }).done(function(response) {
                 btn.prop('disabled', false).removeClass('is-loading');
                 if (response.success && response.question) {
                     // V3.16.38: ALWAYS use the ORIGINAL criteriaReference  -  the AI may return the
@@ -3454,13 +3497,14 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
                     // V3.16.48: Refresh credit display after criteria-mode regeneration so the
                     // credit counter updates without waiting for the next full-page reload.
                     fetchCredits();
-                    showAlert('success', 'Regenerated', 'Question ' + (index + 1) + ' has been regenerated.');
+                    showAlert('success', str('js_regenerated'), (str('js_question') + ' ') + (index + 1) +
+                        ' has been regenerated.');
                 } else {
-                    showAlert('error', 'Error', response.error || 'Failed to regenerate question.');
+                    showAlert('error', str('js_error'), response.error || str('js_failed_to_regenerate_question'));
                 }
             }).fail(function() {
                 btn.prop('disabled', false).removeClass('is-loading');
-                showAlert('error', 'Error', 'Connection failed. Please try again.');
+                showAlert('error', str('js_error'), str('js_connection_failed_please_try_again'));
             });
         }
     }
@@ -3488,16 +3532,9 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
      * Load saved extra instructions from server.
      */
     function loadExtraInstructions() {
-        $.ajax({
-            url: config.ajaxurl,
-            method: 'POST',
-            data: {
-                action: 'getsettings',
-                sesskey: config.sesskey
-            },
-            dataType: 'json',
-            timeout: 10000
-        }).done(function(response) {
+        callAction({
+                action: 'getsettings'
+            }).done(function(response) {
             if (response.ok && response.settings && response.settings.extraInstructions) {
                 $('#aiquizmaker-extra-instructions').val(response.settings.extraInstructions);
                 log('Loaded saved extra instructions');
@@ -3518,23 +3555,16 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
         btn.prop('disabled', true);
         statusEl.removeClass('is-visible is-error');
 
-        $.ajax({
-            url: config.ajaxurl,
-            method: 'POST',
-            data: {
+        callAction({
                 action: 'savesettings',
-                sesskey: config.sesskey,
                 extraInstructions: extraInstructions
-            },
-            dataType: 'json',
-            timeout: 10000
-        }).done(function(response) {
+            }).done(function(response) {
             btn.prop('disabled', false);
             if (response.ok) {
-                statusEl.text('Saved').removeClass('is-error').addClass('is-visible');
+                statusEl.text(str('js_saved')).removeClass('is-error').addClass('is-visible');
                 log('Extra instructions saved');
             } else {
-                statusEl.text('Failed to save').addClass('is-error is-visible');
+                statusEl.text(str('js_failed_to_save')).addClass('is-error is-visible');
                 log('Failed to save extra instructions:', response.error);
             }
             setTimeout(function() {
@@ -3542,7 +3572,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             }, 3000);
         }).fail(function() {
             btn.prop('disabled', false);
-            statusEl.text('Failed to save').addClass('is-error is-visible');
+            statusEl.text(str('js_failed_to_save')).addClass('is-error is-visible');
             setTimeout(function() {
                 statusEl.removeClass('is-visible');
             }, 3000);
@@ -3572,7 +3602,7 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             {key: 'success_generated_message', component: 'local_aiquizmaker'},
             {key: 'insufficient_credits', component: 'local_aiquizmaker'},
             {key: 'insufficient_credits_message', component: 'local_aiquizmaker'},
-            {key: 'buy_credits', component: 'local_aiquizmaker'},
+            {key: 'insufficient_credits_message', component: 'local_aiquizmaker'},
             {key: 'error_generation', component: 'local_aiquizmaker'},
             {key: 'question', component: 'local_aiquizmaker'},
             {key: 'marks', component: 'local_aiquizmaker'},
@@ -3635,8 +3665,6 @@ define(['jquery', 'core/str', 'core/notification'], function($, Str, Notificatio
             strings.insufficient_credits = results[15];
             // eslint-disable-next-line camelcase
             strings.insufficient_credits_message = results[16];
-            // eslint-disable-next-line camelcase
-            strings.buy_credits = results[17];
             // eslint-disable-next-line camelcase
             strings.error_generation = results[18];
             strings.question = results[19];
