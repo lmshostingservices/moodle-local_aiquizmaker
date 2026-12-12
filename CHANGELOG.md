@@ -2,6 +2,21 @@
 
 All notable changes to this plugin will be documented in this file.
 
+## [3.18.0] - 2026-12-12
+
+### Fixed
+- Editing teachers can now open AI Quiz Maker in their courses. The `local/aiquizmaker:use` capability is now defined at course level and checked in the course or quiz the tool is opened from, instead of in the system context, where course roles never applied.
+- Saving to the question bank on Moodle 5.0 and later now lists the categories of the course's question banks (shared question banks and each quiz's own bank). Moodle creates the course's shared bank and default category when needed, as it does when a teacher first opens the question bank.
+- The "missing configuration" message now shows its text instead of a placeholder.
+
+### Changed
+- The page now talks to Moodle through external functions (`db/services.php`, `classes/external/`) called with `core/ajax`, instead of the old `ajax.php` endpoint. Each function checks the teacher's capability in the course or quiz.
+- The tool page is rendered from Mustache templates. Styles are loaded by Moodle only (no second copy of `styles.css`), so the select arrows show.
+- All text on the page, in messages and in the settings is now in the language file, so it can be translated.
+- No link to buy credits is shown inside Moodle. When credits run out, the teacher is asked to contact the site administrator.
+- A new "AI Quiz Maker" link in the course's More menu.
+- Requires Moodle 4.4 or later (tested on Moodle 4.5 and 5.3).
+
 ## [3.17.2] - 2026-12-09
 
 ### Changed

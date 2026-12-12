@@ -2138,7 +2138,12 @@ body[data-bs-theme="dark"] .aiquizmaker-edit-text-input,
 .aiquizmaker-container .aiquizmaker-create-section {
     margin-top: var(--em-space-xl);
     padding: var(--em-space-lg);
-    background: linear-gradient(135deg, var(--em-color-success-bg) 0%, var(--em-color-success-bg-light, rgba(16, 185, 129, 0.05)) 100%);
+    background:
+        linear-gradient(
+            135deg,
+            var(--em-color-success-bg) 0%,
+            var(--em-color-success-bg-light, rgba(16, 185, 129, .05)) 100%
+        );
     border: 1px solid var(--em-color-success);
     border-radius: var(--em-radius-lg);
 }
@@ -2744,4 +2749,19 @@ body[data-bs-theme="dark"] .aiquizmaker-edit-text-input,
 .aiquizmaker-container .aiquizmaker-checkbox-label {
     cursor: pointer;
     line-height: 1.5;
+}
+
+.aiquizmaker-quiz-target {
+    position: relative;
+}
+
+.aiquizmaker-quiz-target-clear {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    font-size: 1.3rem;
+    line-height: 1;
+    color: inherit;
+    opacity: .6;
+    text-decoration: none;
 }

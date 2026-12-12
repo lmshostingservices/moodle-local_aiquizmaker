@@ -21,7 +21,7 @@
  * These fallback settings are only used if Central Config is not installed.
  *
  * @package    local_aiquizmaker
- * @copyright  2025 Essay Grader AI
+ * @copyright  2025 LMS Labs
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -39,31 +39,31 @@ if ($hassiteconfig) {
         $settings->add(new admin_setting_heading(
             'local_aiquizmaker/centralconfig_notice',
             '',
-            '<div style="padding: 12px; background: #ecfdf5; border: 1px solid #10b981; border-radius: 8px;' .
-                ' margin-bottom: 16px;">' .
-            '<strong style="color: #047857;">AI Grader Central Config is installed.</strong><br>' .
-            'Site ID and API Key are managed centrally. ' .
-            '<a href="' . $centralconfigurl->out() . '">Configure Central Settings</a>' .
-            '</div>'
+            html_writer::div(
+                html_writer::tag('strong', get_string('centralconfig_installed', 'local_aiquizmaker')) . '<br>' .
+                get_string('centralconfig_installed_desc', 'local_aiquizmaker') . ' ' .
+                html_writer::link($centralconfigurl, get_string('centralconfig_configure', 'local_aiquizmaker')),
+                'alert alert-success'
+            )
         ));
     } else {
         $settings->add(new admin_setting_heading(
             'local_aiquizmaker/centralconfig_notice',
             '',
-            '<div style="padding: 12px; background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px;' .
-                ' margin-bottom: 16px;">' .
-            '<strong style="color: #b45309;">Recommended: Install AI Grader Central Config</strong><br>' .
-            'Configure Site ID and API Key once for all AI Grader plugins.' .
-            '</div>'
+            html_writer::div(
+                html_writer::tag('strong', get_string('centralconfig_recommended', 'local_aiquizmaker')) . '<br>' .
+                get_string('centralconfig_recommended_desc', 'local_aiquizmaker'),
+                'alert alert-warning'
+            )
         ));
     }
+    $fallbacknote = $centralconfiginstalled ? ' ' . get_string('centralconfig_fallback', 'local_aiquizmaker') : '';
 
     // Site ID setting (fallback).
     $settings->add(new admin_setting_configtext(
         'local_aiquizmaker/siteid',
         get_string('siteid', 'local_aiquizmaker'),
-        get_string('siteid_desc', 'local_aiquizmaker') . ($centralconfiginstalled ?
-            ' (Fallback - Central Config takes priority)' : ''),
+        get_string('siteid_desc', 'local_aiquizmaker') . $fallbacknote,
         '',
         PARAM_TEXT
     ));
@@ -72,8 +72,7 @@ if ($hassiteconfig) {
     $settings->add(new admin_setting_configpasswordunmask(
         'local_aiquizmaker/apikey',
         get_string('apikey', 'local_aiquizmaker'),
-        get_string('apikey_desc', 'local_aiquizmaker') . ($centralconfiginstalled ?
-            ' (Fallback - Central Config takes priority)' : ''),
+        get_string('apikey_desc', 'local_aiquizmaker') . $fallbacknote,
         ''
     ));
 }

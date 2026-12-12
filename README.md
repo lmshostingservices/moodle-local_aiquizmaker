@@ -29,7 +29,7 @@ Questions are saved through Moodle's own question import, exactly as if the teac
 
 ## Requirements
 
-- Moodle 4.0 to 5.3.
+- Moodle 4.4 to 5.3.
 - An LMS Labs account (Site ID and API key from [lms-labs.com](https://lms-labs.com)). Each generated question uses LMS Labs credits.
 - Or, with an LMS Labs Bring your own AI licence and AI Connect (`local_aiconfig` 1.1.0 or later), questions are written by the AI provider set up in Moodle's AI settings, with no credits used.
 
@@ -41,7 +41,11 @@ Questions are saved through Moodle's own question import, exactly as if the teac
 
 ## Who can use it
 
-People with `local/aiquizmaker:use` (given to editing teachers and managers by default) who can also add questions in the course. Adding to a quiz also needs `mod/quiz:manage`.
+People with `local/aiquizmaker:use` in the course (given to editing teachers and managers by default) who can also add questions there. Adding to a quiz also needs `mod/quiz:manage` in that quiz. The tool is opened from the course's **More** menu, from a quiz's settings menu, or from the quiz's Questions page. On Moodle 5.0 and later, questions are saved to the course's question banks (Moodle creates the course's shared bank if it does not exist yet).
+
+## Credits
+
+Each question generated through the LMS Labs service uses LMS Labs credits from the site's account. When the site runs out, the teacher sees a message asking them to contact the site administrator. Credits are managed by the administrator outside Moodle.
 
 ## Privacy
 

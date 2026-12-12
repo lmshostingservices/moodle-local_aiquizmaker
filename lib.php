@@ -18,7 +18,7 @@
  * Library functions for AI Quiz Maker local plugin.
  *
  * @package    local_aiquizmaker
- * @copyright  2025 Essay Grader AI
+ * @copyright  2025 LMS Labs
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -32,52 +32,43 @@
 // plugin is loaded first wins, and the second declaration is silently skipped.
 // Both functions are identical in behaviour so functionality is unaffected.
 
-/**
- * Add navigation node to the site navigation.
- *
- * This function adds the AI Quiz Maker link to Moodle's navigation menu
- * for users who have the required capability.
- *
- * @param navigation_node $navigation The navigation node to extend.
- * @param stdClass $course The course object (can be null for site context).
- * @param context $context The current context.
- */
 if (!function_exists('local_aiquizmaker_extend_navigation')) {
     /**
-     * Local aiquizmaker extend navigation.
+     * Add the AI Quiz Maker link to the navigation.
      *
-     * @param navigation_node $navigation
-     * @param \stdClass|null $course
-     * @param \context|null $context
+     * Inside a course the link goes to the course's navigation for users who hold
+     * local/aiquizmaker:use and moodle/question:add in that course. Outside a course it is shown
+     * only to users who hold the capability for the whole site.
+     *
+     * @param navigation_node $navigation The navigation node to extend.
      */
-    function local_aiquizmaker_extend_navigation(navigation_node $navigation, $course = null, $context = null) {
+    function local_aiquizmaker_extend_navigation(navigation_node $navigation) {
         global $PAGE;
 
-        // Only add if user has the capability to use the plugin.
-        if (!has_capability('local/aiquizmaker:use', context_system::instance())) {
+        $course = $PAGE->course;
+        if ($course && (int) $course->id !== (int) SITEID) {
+            $context = context_course::instance($course->id);
+            if (!has_all_capabilities(['local/aiquizmaker:use', 'moodle/question:add'], $context)) {
+                return;
+            }
+            $parent = $navigation->find($course->id, navigation_node::TYPE_COURSE);
+            if (!$parent) {
+                return;
+            }
+            $parent->add(
+                get_string('pluginname', 'local_aiquizmaker'),
+                new moodle_url('/local/aiquizmaker/index.php', ['courseid' => $course->id]),
+                navigation_node::TYPE_CUSTOM,
+                null,
+                'local_aiquizmaker',
+                new pix_icon('i/edit', '')
+            );
             return;
         }
 
-        // FIX-AIQM-NONEDITING-TEACHER (v3.16.95): and only for someone who can author questions
-        // where they are standing. A marking role has no use for a question generator.
-        //
-        // This callback fires on EVERY page, so the test has to be cheap. When Moodle hands us a
-        // course or module context -- which it does for every page inside a course, the only place
-        // this node is of any use -- has_capability() answers from the access cache with no query
-        // at all. Above course level there is nothing specific to ask about, so :use alone decides
-        // whether the link is offered, and index.php performs the real authoring check when the
-        // link is followed.
-        //
-        // get_user_capability_course() would answer the broader question honestly, but it walks
-        // every course the user can reach and would run on every page render of the site. It is
-        // used in index.php instead, where it runs once, on a page the user chose to open.
-        if ($context instanceof context_course || $context instanceof context_module) {
-            if (!has_capability('moodle/question:add', $context)) {
-                return;
-            }
+        if (!has_capability('local/aiquizmaker:use', context_system::instance())) {
+            return;
         }
-
-        // Add link to site navigation.
         $navigation->add(
             get_string('pluginname', 'local_aiquizmaker'),
             new moodle_url('/local/aiquizmaker/index.php'),
@@ -89,60 +80,34 @@ if (!function_exists('local_aiquizmaker_extend_navigation')) {
     }
 }
 
-// Extend the settings navigation for quiz module.
-// This adds an "AI Quiz Maker" link to the quiz settings menu (gear icon)
-// When viewing or editing a quiz.
-// @param settings_navigation $settingsnav The settings navigation object.
-// @param context $context The context of the module.
 if (!function_exists('local_aiquizmaker_extend_settings_navigation')) {
     /**
-     * Local aiquizmaker extend settings navigation.
+     * Add the AI Quiz Maker link to a quiz's settings menu.
      *
-     * @param settings_navigation $settingsnav
-     * @param context $context
+     * Shown to users who hold local/aiquizmaker:use and mod/quiz:manage in that quiz, the same
+     * checks the tool applies before it adds questions to the quiz.
+     *
+     * @param settings_navigation $settingsnav The settings navigation object.
+     * @param context $context The context of the page.
      */
     function local_aiquizmaker_extend_settings_navigation(settings_navigation $settingsnav, context $context) {
-        // Only work with module context (quiz).
         if (!$context instanceof context_module) {
             return;
         }
-
-        // Get the course module.
         $cm = get_coursemodule_from_id('quiz', $context->instanceid, 0, false, IGNORE_MISSING);
         if (!$cm) {
             return;
         }
-
-        // Check user has capability to use the plugin.
-        if (!has_capability('local/aiquizmaker:use', context_system::instance())) {
+        if (!has_all_capabilities(['local/aiquizmaker:use', 'mod/quiz:manage'], $context)) {
             return;
         }
-
-        // FIX-AIQM-NONEDITING-TEACHER (v3.16.94): also require the right to author questions in
-        // THIS quiz.
-        //
-        // The check above asks a system-context question and then ignores $context entirely, even
-        // though the module context of the quiz being viewed is right there in the signature. So
-        // the tab appeared on every quiz for anyone holding :use anywhere, including a non-editing
-        // teacher, who cannot add a question to any of them.
-        //
-        // mod/quiz:manage is the same capability ajax.php already requires before it will write a
-        // question into a quiz, so the tab now appears exactly where the tool can finish its job.
-        if (!has_capability('mod/quiz:manage', $context)) {
-            return;
-        }
-
-        // Find the module settings node.
         $modulesettings = $settingsnav->find('modulesettings', navigation_node::TYPE_SETTING);
         if (!$modulesettings) {
             return;
         }
-
-        // Add AI Quiz Maker link to the quiz settings menu.
-        $url = new moodle_url('/local/aiquizmaker/index.php', ['cmid' => $cm->id]);
         $modulesettings->add(
             get_string('pluginname', 'local_aiquizmaker'),
-            $url,
+            new moodle_url('/local/aiquizmaker/index.php', ['cmid' => $cm->id]),
             navigation_node::TYPE_SETTING,
             null,
             'local_aiquizmaker_settings',
@@ -151,7 +116,25 @@ if (!function_exists('local_aiquizmaker_extend_settings_navigation')) {
     }
 }
 
-// Note: Both hook callbacks have been migrated to the new Moodle 4.5+ hook system.
-// See: classes/hook/before_standard_head_html_generation.php
-// See: classes/hook/before_footer_html_generation.php
-// See: db/hooks.php.
+/**
+ * Add the AI Quiz Maker link to the course's "More" menu.
+ *
+ * Shown to users who hold local/aiquizmaker:use and moodle/question:add in the course.
+ *
+ * @param navigation_node $navigation The course navigation node.
+ * @param stdClass $course The course.
+ * @param context $context The course context.
+ */
+function local_aiquizmaker_extend_navigation_course(navigation_node $navigation, stdClass $course, context $context) {
+    if (!has_all_capabilities(['local/aiquizmaker:use', 'moodle/question:add'], $context)) {
+        return;
+    }
+    $navigation->add(
+        get_string('pluginname', 'local_aiquizmaker'),
+        new moodle_url('/local/aiquizmaker/index.php', ['courseid' => $course->id]),
+        navigation_node::TYPE_SETTING,
+        null,
+        'local_aiquizmaker_course',
+        new pix_icon('i/edit', '')
+    );
+}

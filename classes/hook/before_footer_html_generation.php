@@ -18,19 +18,19 @@
  * Hook callback for before_footer_html_generation.
  *
  * @package    local_aiquizmaker
- * @copyright  2025 Essay Grader AI
+ * @copyright  2025 LMS Labs
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 namespace local_aiquizmaker\hook;
 
 /**
- * Hook callbacks for local_essaymaker before_footer_html_generation.
+ * Adds the AI Quiz Maker button to the quiz edit page.
  */
 class before_footer_html_generation {
     /**
      * Callback for before_footer_html_generation hook.
-     * Injects AI Essay Maker button on quiz edit pages.
+     * Adds the AI Quiz Maker button on quiz edit pages for users who may use it in that quiz.
      *
      * @param \core\hook\output\before_footer_html_generation $hook The hook object.
      */
@@ -39,11 +39,6 @@ class before_footer_html_generation {
 
         // Only proceed on quiz edit pages.
         if ($PAGE->pagetype !== 'mod-quiz-edit') {
-            return;
-        }
-
-        // Only add if user has the capability to use the plugin.
-        if (!has_capability('local/aiquizmaker:use', \context_system::instance())) {
             return;
         }
 
@@ -62,7 +57,7 @@ class before_footer_html_generation {
             unset($e);
             return;
         }
-        if (!has_capability('mod/quiz:manage', $modcontext)) {
+        if (!has_all_capabilities(['local/aiquizmaker:use', 'mod/quiz:manage'], $modcontext)) {
             return;
         }
 
